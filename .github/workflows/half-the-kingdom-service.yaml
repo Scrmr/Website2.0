@@ -1,0 +1,146 @@
+name: Half the Kingdom room service
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'half-the-kingdom/**'
+      - 'scripts/verify-kingdom*.mjs'
+      - '.github/workflows/half-the-kingdom-service.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'half-the-kingdom/service.mjs'
+      - 'half-the-kingdom/rooms.mjs'
+      - 'half-the-kingdom/room-store.mjs'
+      - 'half-the-kingdom/game.mjs'
+      - 'half-the-kingdom/app.yaml'
+      - 'half-the-kingdom/package.json'
+      - 'scripts/verify-kingdom*.mjs'
+      - '.github/workflows/half-the-kingdom-service.yaml'
+
+permissions:
+  contents: read
+concurrency:
+  group: kingdom-room-service-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Check the service and play a two-seat game locally
+        run: |
+          node --check half-the-kingdom/service.mjs
+          node scripts/verify-kingdom-service.mjs --local
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SERVICE: half-the-kingdom
+      VERSION_ID: k${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Stage only the room service
+        run: |
+          grep -Fx 'service: half-the-kingdom' half-the-kingdom/app.yaml
+          mkdir .kingdom-deploy
+          cp half-the-kingdom/{app.yaml,package.json,service.mjs,rooms.mjs,room-store.mjs,game.mjs} .kingdom-deploy/
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Record previous allocation for this service
+        run: |
+          known=$(gcloud app services list --filter="id=$SERVICE" --format='value(id)')
+          if [[ "$known" == "$SERVICE" ]]; then
+            gcloud app services describe "$SERVICE" --format='json(split)' > "$RUNNER_TEMP/kingdom-before.json"
+          else
+            echo '{"split":null}' > "$RUNNER_TEMP/kingdom-before.json"
+          fi
+          host=$(gcloud app describe --format='value(defaultHostname)')
+          test -n "$host"
+          echo "SERVICE_URL=https://$SERVICE-dot-$host" >> "$GITHUB_ENV"
+      - name: Deploy a candidate without promoting it
+        id: candidate
+        uses: google-github-actions/deploy-appengine@v3
+        with:
+          working_directory: .kingdom-deploy
+          deliverables: app.yaml
+          version: ${{ env.VERSION_ID }}
+          promote: false
+      - name: Check candidate runtime, browser access and both player seats
+        env:
+          BASE_URL: ${{ steps.candidate.outputs.version_url }}
+        run: |
+          test "$(gcloud app versions describe "$VERSION_ID" --service "$SERVICE" --format='value(runtime)')" = nodejs24
+          node scripts/verify-kingdom-service.mjs
+      - name: Confirm the previous traffic allocation
+        run: |
+          gcloud app services describe "$SERVICE" --format='json(split)' > "$RUNNER_TEMP/kingdom-now.json"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const split = file => JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/' + file)).split;
+          const before = split('kingdom-before.json');
+          const current = split('kingdom-now.json');
+          if (before) assert.deepEqual(current, before);
+          else assert.ok(Object.entries(current?.allocations || {}).every(([version, weight]) => !Number(weight) || version === process.env.VERSION_ID));
+          JS
+      - name: Promote only the room service
+        id: promote
+        run: gcloud app services set-traffic "$SERVICE" --splits "$VERSION_ID=1" --quiet
+      - name: Verify the promoted service
+        run: BASE_URL="$SERVICE_URL" node scripts/verify-kingdom-service.mjs
+      - name: Show sanitised storage diagnostics for this candidate
+        if: failure() && steps.candidate.outcome == 'success'
+        continue-on-error: true
+        run: |
+          filter="resource.type=\"gae_app\" AND resource.labels.module_id=\"$SERVICE\" AND resource.labels.version_id=\"$VERSION_ID\" AND log_id(\"stderr\") AND textPayload =~ \"^(Cloud Storage |App Engine |Invalid room |The configured room bucket )\""
+          gcloud logging read "$filter" --freshness=1h --limit=20 --format='json(timestamp,textPayload)' > "$RUNNER_TEMP/kingdom-storage.json"
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          const rows = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/kingdom-storage.json'));
+          const messages = new Set([
+            'Invalid room bucket configuration.', 'Invalid room identifier.', 'The configured room bucket does not exist.',
+            'Cloud Storage returned an invalid object generation.', 'Cloud Storage returned an invalid room.',
+            'App Engine returned invalid service credentials.', 'Cloud Storage network request failed after four attempts.',
+            'Cloud Storage network request exceeded the retry deadline.'
+          ]);
+          const io = /^Cloud Storage (?:read|write) failed \(\d{3}(?:, (?:rateLimitExceeded|userRateLimitExceeded|forbidden|AccessDenied|insufficientPermissions|backendError|conditionNotMet))?\)\.$/;
+          const metadata = /^App Engine metadata request failed \(\d{3}\)\.$/;
+          const found = new Set();
+          for (const row of rows) {
+            const message = String(row.textPayload || '').trim();
+            if (messages.has(message) || io.test(message) || metadata.test(message)) found.add(message);
+          }
+          for (const message of found) console.log(message);
+          if (!found.size) console.log('No recognised room-storage errors were available in the candidate stderr log.');
+          JS
+      - name: Restore the previous allocation if the promoted service fails
+        if: failure() && steps.promote.outcome != 'skipped'
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const { split } = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/kingdom-before.json'));
+          const allocations = Object.entries(split?.allocations || {});
+          if (!allocations.length) {
+            console.warn('This was the first version of the room service. It has no previous version to restore.');
+          } else {
+            const weights = allocations.map(([version, weight]) => version + '=' + weight).join(',');
+            execFileSync('gcloud', ['app', 'services', 'set-traffic', process.env.SERVICE, '--splits', weights,
+              '--split-by', (split.shardBy || 'IP').toLowerCase(), '--quiet'], { stdio: 'inherit' });
+          }
+          JS

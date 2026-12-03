@@ -9,7 +9,7 @@ const demo = makeGame(137);
 const practiceKey = 'half-kingdom-practice-v1';
 const linkSessionKey = 'half-kingdom-link-v1';
 const apiHost = ['ignasz.uk', 'www.ignasz.uk', 'scrmr.github.io'].includes(location.hostname)
-  ? 'https://poemgenerator-492211.appspot.com' : '';
+  ? 'https://half-the-kingdom-dot-poemgenerator-492211.nw.r.appspot.com' : '';
 const roomsAPI = apiHost + '/api/half-the-kingdom/rooms';
 let mode = 'lobby';
 let game = demo;

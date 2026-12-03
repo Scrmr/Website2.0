@@ -6,8 +6,6 @@ import { Server } from 'socket.io';
 import OpenAI from 'openai';
 import { createRoomManager } from './game-of-life/server-rooms.js';
 
-import { mountKingdomRooms } from './half-the-kingdom/http.mjs';
-
 const app        = express();
 const httpServer = createServer(app);
 
@@ -23,7 +21,6 @@ const io = new Server(httpServer, {
 });
 
 app.use(cors({ origin: ALLOWED_ORIGINS }));
-mountKingdomRooms(app);
 app.use(express.json());
 
 let openai = null;
