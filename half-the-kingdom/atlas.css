@@ -1,0 +1,47 @@
+.htk-atlas {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  line-height: 0;
+  isolation: isolate;
+  background-color: #b8cbb7;
+}
+
+.htk-atlas > svg {
+  display: block;
+  height: auto;
+  width: 100%;
+  overflow: visible;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.htk-atlas .htk-cell {
+  outline: none;
+}
+
+.htk-atlas .htk-action {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.htk-atlas .htk-action:focus-visible .htk-hit-outline {
+  opacity: 1;
+  stroke-width: 3;
+  stroke: #2d423a;
+  stroke-dasharray: 4 2;
+}
+
+@media (hover: hover) {
+  .htk-atlas .htk-action:hover .htk-tile {
+    filter: brightness(1.08);
+  }
+
+  .htk-atlas .htk-action:hover .htk-hit-outline {
+    opacity: .68;
+  }
+}
+
+@media (forced-colors: active) {
+  .htk-atlas > svg { forced-color-adjust: none; }
+}
