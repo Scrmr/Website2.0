@@ -62,6 +62,32 @@ const roomIdPattern = /^[0-9a-f]{24}$/;
 const bucketPattern = /^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/;
 const generationPattern = /^[1-9][0-9]*$/;
 const transient = new Set([408, 429, 500, 502, 503, 504]);
+const quotaReasons = new Set(['rateLimitExceeded', 'userRateLimitExceeded']);
+const knownReasons = new Set([...quotaReasons, 'forbidden', 'AccessDenied', 'insufficientPermissions', 'backendError', 'conditionNotMet']);
+const writeIntervalMs = 1100;
+const retryBudgetMs = 9500;
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function storageReason(response) {
+  // Error bodies can contain bucket names or identities. Log only known codes.
+  const body = await response.clone().text().catch(() => '');
+  try {
+    const reasons = JSON.parse(body)?.error?.errors?.map(error => error.reason) || [];
+    return reasons.find(reason => quotaReasons.has(reason)) || reasons.find(reason => knownReasons.has(reason));
+  } catch {
+    const code = /<Code>([a-zA-Z]+)<\/Code>/.exec(body)?.[1];
+    return knownReasons.has(code) ? code : undefined;
+  }
+}
+
+function retryAfterMs(response) {
+  const value = response?.headers.get('Retry-After');
+  if (!value) return 0;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? Math.max(0, time - Date.now()) : 0;
+}
 
 function requireGeneration(value) {
   if (typeof value !== 'string' || !generationPattern.test(value)) {
@@ -118,26 +144,35 @@ export function createGcsRoomStore({
   async function request(url, init = {}) {
     // Generation preconditions make retries safe even when the first write
     // succeeded and its acknowledgement was lost.
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const deadline = Date.now() + retryBudgetMs;
+    for (let attempt = 0; attempt < 4; attempt++) {
       const bearer = await accessToken();
       let response;
       try {
         response = await fetchImpl(url, {
-          ...init, redirect: 'error', signal: AbortSignal.timeout(5000),
+          ...init, redirect: 'error', signal: AbortSignal.timeout(Math.max(1, Math.min(4500, deadline - Date.now()))),
           headers: { ...init.headers, Authorization: 'Bearer ' + bearer },
         });
       } catch {
-        if (attempt === 2) throw new RoomStoreUnavailable('Could not reach Cloud Storage.');
+        if (attempt === 3) throw new RoomStoreUnavailable('Cloud Storage network request failed after four attempts.');
+      }
+      if (response?.status === 401 && attempt === 0) {
+        if (token?.value === bearer) token = undefined;
+        await response.body?.cancel();
+        continue;
       }
       if (response) {
-        if (response.status === 401 && attempt === 0) {
-          if (token?.value === bearer) token = undefined;
-        } else if (!transient.has(response.status) || attempt === 2) {
-          return response;
-        }
-        await response.body?.cancel();
+        const throttled403 = response.status === 403 && quotaReasons.has(await storageReason(response));
+        if ((!transient.has(response.status) && !throttled403) || attempt === 3) return response;
       }
-      await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1) + Math.random() * 150));
+      const backoff = writeIntervalMs * 2 ** attempt + Math.random() * 250;
+      const delay = Math.max(backoff, retryAfterMs(response));
+      if (Date.now() + delay + 200 >= deadline) {
+        if (response) return response;
+        throw new RoomStoreUnavailable('Cloud Storage network request exceeded the retry deadline.');
+      }
+      await response?.body?.cancel();
+      await sleep(delay);
     }
   }
 
@@ -147,8 +182,9 @@ export function createGcsRoomStore({
   }
 
   async function failure(response, action) {
+    const reason = await storageReason(response);
     await response.body?.cancel();
-    throw new RoomStoreUnavailable('Cloud Storage ' + action + ' failed (' + response.status + ').');
+    throw new RoomStoreUnavailable('Cloud Storage ' + action + ' failed (' + response.status + (reason ? ', ' + reason : '') + ').');
   }
 
   async function find(id) {
@@ -174,12 +210,20 @@ export function createGcsRoomStore({
 
   async function replace(room, expectedGeneration) {
     if (expectedGeneration !== '0') requireGeneration(expectedGeneration);
+    // GCS supports approximately one overwrite of an object per second.
+    // The timestamp travels with the room across App Engine instances; rooms
+    // created before this field was added still work through the retry path.
+    if (expectedGeneration !== '0' && Number.isFinite(room.writtenAt)) {
+      const wait = Math.min(writeIntervalMs, room.writtenAt + writeIntervalMs - Date.now());
+      if (wait > 0) await sleep(wait);
+    }
+    const next = { ...room, writtenAt: Date.now() };
     const url = new URL(storageRoot + '/upload/storage/v1/b/' + await bucketName() + '/o');
     url.search = new URLSearchParams({
       uploadType: 'media', name: objectName(room.id), ifGenerationMatch: expectedGeneration, fields: 'generation',
     });
     const response = await request(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(room),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next),
     });
     if (response.status === 412) {
       await response.body?.cancel();
@@ -187,7 +231,7 @@ export function createGcsRoomStore({
     }
     if (!response.ok) return failure(response, 'write');
     const resource = await response.json();
-    return { ...room, generation: requireGeneration(resource.generation) };
+    return { ...next, generation: requireGeneration(resource.generation) };
   }
 
   return roomOperations(find, replace);
