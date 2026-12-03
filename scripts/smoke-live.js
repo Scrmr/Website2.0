@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { io } from 'socket.io-client';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { verifyKingdom } from './verify-kingdom.mjs';
+
 const base = new URL(process.env.BASE_URL);
 assert.ok(['https:', 'http:'].includes(base.protocol));
 const expectedVersion = process.env.EXPECTED_VERSION;
@@ -32,6 +34,7 @@ for (let attempt = 0; attempt < 12; attempt++) {
   }
 }
 assert.ok(healthy);
+await verifyKingdom(base);
 const preflight = await fetch(new URL('/generate-poem', base), {
   method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST',
     'Access-Control-Request-Headers': 'content-type' }, signal: AbortSignal.timeout(30000),
