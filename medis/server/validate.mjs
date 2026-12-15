@@ -1,6 +1,6 @@
 const levels = new Set(['doc', 'family', 'likely', 'guess', 'unknown']);
-const kinds = new Set(['parent', 'partner', 'sibling']);
-const fields = new Set(['id', 'name', 'branch', 'level', 'born', 'died', 'place', 'icon', 'facts']);
+const kinds = new Set(['parent', 'partner', 'former', 'sibling']);
+const fields = new Set(['id', 'name', 'branch', 'level', 'born', 'died', 'place', 'icon', 'facts', 'caption', 'captionEn', 'hideCaption']);
 const treeFields = new Set(['people', 'links']);
 const saveFields = new Set(['rev', 'label', 'data']);
 
@@ -17,6 +17,9 @@ function validPerson(p) {
       || !text(p.name) || !p.name.trim() || !text(p.branch) || !levels.has(p.level)
       || !text(p.born) || !text(p.died) || !text(p.place, 500)
       || (p.icon !== undefined && !text(p.icon))
+      || (p.caption !== undefined && !text(p.caption, 64))
+      || (p.captionEn !== undefined && !text(p.captionEn, 64))
+      || (p.hideCaption !== undefined && typeof p.hideCaption !== 'boolean')
       || !Array.isArray(p.facts) || p.facts.length > 300) return false;
   for (const fact of p.facts) {
     if (!Array.isArray(fact) || fact.length !== 3 || !levels.has(fact[0])
@@ -41,7 +44,7 @@ export function validTree(data) {
     const [a, b, kind, level, note] = link;
     if (!children.has(a) || !children.has(b) || a === b
         || !kinds.has(kind) || !levels.has(level) || !text(note, 4000)) return false;
-    const key = [a, b].sort().join('/') + '/' + kind;
+    const key = [a, b].sort().join('/') + '/' + (kind==='former'?'partner':kind);
     if (seen.has(key)) return false;
     seen.add(key);
     if (kind === 'parent') {

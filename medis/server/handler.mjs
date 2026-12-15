@@ -1,8 +1,11 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { validTree, validSave } from './validate.mjs';
+
+import { applyCaptions } from './captions.mjs';
+import { captionHash } from './release-id.mjs';
 
 const derive = promisify(scrypt);
 const migrationPage = readFileSync(new URL('import.html', import.meta.url));
@@ -20,7 +23,7 @@ async function read(req, max) {
   return Buffer.concat(parts);
 }
 
-export function handler(vault, key, expectedHash = digest) {
+export function handler(vault, key, expectedHash = digest, releaseHash = captionHash) {
   // Rate limits are per instance. The service runs at most two instances.
   const attempts = new Map();
   let interval = 0, total = 0, pending = 0, cached;
@@ -48,6 +51,24 @@ export function handler(vault, key, expectedHash = digest) {
     return { rev:row.rev, data };
   }
 
+  let client;
+  async function software(seed,row) {
+    if(!row.clientPath)return seed.app;
+    if(client?.path!==row.clientPath){
+      const readback=await vault.read(row.clientPath);
+      if(!readback?.data?.app)throw new Error('Missing client');
+      client={path:row.clientPath,app:readback.data.app};
+    }
+    return client.app;
+  }
+  async function putVersion(current, data, label, release) {
+    const rev=current.data.at(-1).rev+1;
+    const row={rev,label,saved:Date.now(),path:'versions/'+randomBytes(20).toString('hex')};
+    if(release.clientPath)Object.assign(row,{clientPath:release.clientPath,edition:release.edition});
+    if(!await vault.write(row.path,data))return null;
+    if(!await vault.write('index',[...current.data,row],current.generation))return null;
+    return row;
+  }
   return async function serve(req,res) {
     const {method, headers:h} = req;
     res.setHeader('Cache-Control', 'private, no-store');
@@ -69,15 +90,25 @@ export function handler(vault, key, expectedHash = digest) {
       const url = new URL(req.url,'https://localhost');
       const path = url.pathname;
       if (path==='/health' && method==='GET') return send(200,{ok:true});
-      // No selectable URL or executable upload. Only a single predetermined
-      // private package is accepted, once, with a write-if-absent precondition.
-      if (path==='/initialise') {
-        if (await start()) return send(410);
+      // The operator must supply the exact high-entropy file pinned to
+      // this deployment. Verification happens before decompression or use.
+      const update=path==='/caption-update';
+      if (path==='/initialise' || update) {
+        const original=await start();
+        if(update?!original:!!original)return send(410);
+        const before=update?await index(original):null;
+        if(update && before.data.some(r=>r.edition==='caption-v1'))return send(410);
         // Native multipart navigation can send Origin: null when the
         // source document uses no-referrer. Keep the header on this form
         // for same-origin submissions only. Reject cross-site navigation.
         if (method==='GET') {
           res.setHeader('Referrer-Policy','same-origin');
+          if(update)return send(200,`<!doctype html><html lang="en"><meta charset="utf-8">
+            <title>Tree captions</title><h1>Update tree captions</h1>
+            <p>Applies the verified update to the latest version and keeps previous revisions.</p>
+            <form method="post" action="/caption-update" enctype="multipart/form-data">
+            <label>Approved update <input type="file" name="package" required></label>
+            <button>Apply and verify</button></form></html>`,'text/html');
           return send(200,migrationPage,'text/html');
         }
         const sameSite = h.origin === 'https://'+h.host ||
@@ -90,7 +121,23 @@ export function handler(vault, key, expectedHash = digest) {
         const file=form.get('package');
         if(!(file instanceof File))return send(400);
         const bytes=Buffer.from(await file.arrayBuffer());
-        if(createHash('sha256').update(bytes).digest('hex')!==expectedHash)return send(403,'Unrecognised import file.','text/plain');
+        if(createHash('sha256').update(bytes).digest('hex')!==(update?releaseHash:expectedHash))return send(403,'Unrecognised import file.','text/plain');
+        if(update) {
+          const patch=JSON.parse(gunzipSync(bytes,{maxOutputLength:4000000}));
+          if(patch.edition!=='caption-v1'||typeof patch.app!=='string'||!patch.app.length)return send(422);
+          const latest=await snapshot(original,before.data.at(-1));
+          let data;
+          try{data=applyCaptions(latest.data,patch);}catch{return send(409,'The current data requires review.','text/plain');}
+          const release={edition:patch.edition,clientPath:'clients/'+randomBytes(20).toString('hex')};
+          if(!await vault.write(release.clientPath,{app:patch.app}))return send(409);
+          if(await software(original,release)!==patch.app)return send(503);
+          const row=await putVersion(before,data,patch.label,release);
+          if(!row)return send(409,'Concurrent edit. Retry with the same file.','text/plain');
+          const saved=(await index(original)).data[row.rev];
+          if(saved?.clientPath!==row.clientPath || JSON.stringify((await snapshot(original,saved)).data)!==JSON.stringify(data))return send(503);
+          return send(201,'Verified client and saved revision '+row.rev+'. Profiles: '+data.people.length+
+            '. Links: '+data.links.length+'. Captions: '+data.people.filter(p=>p.caption).length+'.','text/plain');
+        }
         const doc=JSON.parse(bytes);
         if(!doc.versions.length || !doc.versions.every((v,i)=>v.rev===i && validTree(v.data)))return send(422);
         if(!await vault.write('original',doc))return send(409);
@@ -128,7 +175,7 @@ export function handler(vault, key, expectedHash = digest) {
         } finally {pending--;}
         attempts.delete(ip);
         const current=await index(seed);
-        return send(200,{token:issue(),expiresIn:lifetime,app:seed.app,tree:await snapshot(seed,current.data.at(-1))});
+        return send(200,{token:issue(),expiresIn:lifetime,app:await software(seed,current.data.at(-1)),tree:await snapshot(seed,current.data.at(-1))});
       }
       if(!allowed(h.authorization))return send(401);
       if(path!=='/api/tree')return send(404);
@@ -151,11 +198,10 @@ export function handler(vault, key, expectedHash = digest) {
       if(body.rev!==current.data.at(-1).rev)return send(409);
       // Immutable snapshots plus a generation-conditional index ensure that
       // overlapping edits cannot silently overwrite another family's changes.
-      const rev=body.rev+1;
-      const row={rev,label:body.label,saved:Date.now(),path:'versions/'+randomBytes(20).toString('hex')};
-      if(!await vault.write(row.path,body.data))return send(409);
-      if(!await vault.write('index',[...current.data,row],current.generation))return send(409);
-      return send(200,{rev});
+      const previous=current.data.at(-1);
+      if(previous.edition && h['x-tree-edition']!==previous.edition)return send(401);
+      const saved=await putVersion(current,body.data,body.label,previous);
+      return saved?send(200,{rev:saved.rev}):send(409);
     } catch(e) {
       if(e instanceof SyntaxError)return send(400);
       if(e instanceof RangeError)return send(413);
