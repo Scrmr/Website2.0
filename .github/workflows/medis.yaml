@@ -1,0 +1,88 @@
+name: Medis service
+on:
+  pull_request:
+    branches: [main]
+    paths: ['medis/**', 'test/*medis*.test.js', '.github/workflows/medis.yaml']
+  push:
+    branches: [main]
+    paths: ['medis/server/**', '.github/workflows/medis.yaml']
+permissions:
+  contents: read
+concurrency:
+  group: medis-service-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: |
+          node --check medis/login.js
+          node --check medis/server/service.mjs
+          node --test test/*medis*.test.js
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VERSION: m${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Stage isolated service and preserve its private storage key
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          grep -Fx 'service: medis' medis/server/app.yaml
+          mkdir "$RUNNER_TEMP/medis"
+          cp medis/server/{*.mjs,package.json,app.yaml,import.html,import.sha256} "$RUNNER_TEMP/medis/"
+          cd "$RUNNER_TEMP/medis"
+          found=$(gcloud app services list --filter='id=medis' --format='value(id)')
+          if [[ "$found" == medis ]]; then
+            old=$(gcloud app versions list --service=medis --filter='traffic_split>0' --format='value(id)')
+            [[ "$old" =~ ^[a-z0-9-]+$ ]] || exit 1
+            key=$(gcloud app versions describe "$old" --service=medis --format='value(envVariables.MEDIS_KEY)')
+            echo "PREVIOUS=$old" >> "$GITHUB_ENV"
+          else
+            key=$(openssl rand -hex 32)
+          fi
+          [[ "$key" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          echo "::add-mask::$key"
+          printf '\nenv_variables:\n  MEDIS_KEY: "%s"\n' "$key" >> app.yaml
+          host=$(gcloud app describe --format='value(defaultHostname)')
+          [[ "$host" == poemgenerator-492211.nw.r.appspot.com ]]
+          echo "HOST=$host" >> "$GITHUB_ENV"
+      - name: Deploy without changing traffic on any existing service
+        run: |
+          cd "$RUNNER_TEMP/medis"
+          gcloud app deploy app.yaml --version="$VERSION" --no-promote --quiet
+      - name: Verify candidate and promote only medis
+        run: |
+          verify() {
+            curl -fsS --retry 3 "$1/health" | grep -F '"ok":true' || return 1
+            test "$(curl -sS -H 'Origin: https://ignasz.uk' -o /dev/null -w '%{http_code}' "$1/api/tree")" = 401 || return 1
+            test "$(curl -sS -H 'Origin: https://ignasz.uk' -X POST -o /dev/null -w '%{http_code}' "$1/api/tree")" = 401 || return 1
+            case "$(curl -sS -o /dev/null -w '%{http_code}' "$1/initialise")" in
+              200|410) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          verify "https://$VERSION-dot-medis-dot-$HOST"
+          gcloud app services set-traffic medis --splits="$VERSION=1" --quiet
+          if ! (set -e; verify "https://medis-dot-$HOST"); then
+            if [[ -n "${PREVIOUS:-}" ]]; then
+              gcloud app services set-traffic medis --splits="$PREVIOUS=1" --quiet
+            fi
+            exit 1
+          fi
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/medis/app.yaml"

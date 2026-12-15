@@ -1,0 +1,7 @@
+{
+  "name": "medis-shared-editor",
+  "private": true,
+  "type": "module",
+  "engines": {"node": "24.x"},
+  "scripts": {"start": "node service.mjs"}
+}

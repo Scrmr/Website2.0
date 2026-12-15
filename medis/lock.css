@@ -1,0 +1,167 @@
+#gate, #gate * { box-sizing: border-box; }
+#gate[hidden], #gate [hidden] { display: none !important; }
+#gate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  isolation: isolate;
+  padding: max(1rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+           max(1rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  background: #f8f8f3;
+  color: #203d33;
+  font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+#gate::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: url("./hills.svg") center bottom / max(100%, 54rem) auto no-repeat;
+  opacity: .7;
+  pointer-events: none;
+}
+#gate::after {
+  content: "";
+  flex: 0 1 clamp(3rem, 15vh, 12rem);
+  min-height: 1rem;
+}
+#gate button, #gate input {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+}
+#gate button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  border-radius: .6rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#gate button:focus-visible {
+  outline: 3px solid #98602b;
+  outline-offset: 3px;
+}
+#gate svg {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+#gate #language {
+  align-self: flex-end;
+  min-height: 44px;
+  padding: .5rem .8rem;
+  font-size: .94rem;
+  font-weight: 500;
+}
+#gate .entry {
+  margin: auto;
+  width: min(100%, 26rem);
+  text-align: center;
+  padding: 1.5rem 0;
+}
+#gate .crest {
+  display: flex;
+  gap: 1.1rem;
+  align-items: center;
+  justify-content: center;
+}
+#gate .crest::before, #gate .crest::after {
+  content: "";
+  width: 3.8rem;
+  height: 1px;
+  background: #a3b3a2;
+}
+#gate h1 {
+  margin: .85rem 0 .75rem;
+  font: normal clamp(2.35rem, 10.8vw, 3.7rem)/1.08 Georgia, "Times New Roman", serif;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+#gate .intro {
+  color: #50665b;
+  margin: 0;
+  font-size: 1.06rem;
+  text-wrap: balance;
+}
+#gate #form {
+  margin: 2.25rem auto 0;
+  width: min(100%, 23rem);
+  text-align: left;
+}
+#gate label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: .45rem;
+}
+#gate .field {
+  display: flex;
+  align-items: center;
+  background: #fffefa;
+  border: 1px solid #829488;
+  border-radius: .7rem;
+}
+#gate .field:focus-within {
+  outline: 3px solid #205640;
+  outline-offset: 2px;
+}
+#gate #phrase {
+  min-width: 0;
+  flex: 1;
+  padding: .82rem 0 .82rem 1rem;
+  font-size: 1.125rem;
+  border-radius: inherit;
+  outline: none;
+}
+#gate #phrase::-ms-reveal { display: none; }
+#gate #reveal {
+  width: 48px;
+  min-height: 44px;
+  margin: 0 .25rem;
+  color: #426150;
+}
+#gate #reveal:focus-visible { outline-offset: -3px; }
+#gate #reveal[aria-pressed="false"] .slash { display: none; }
+#gate #error {
+  margin: 0;
+  color: #962d1b;
+  overflow-wrap: anywhere;
+}
+#gate #error:not(:empty) { margin-top: .65rem; }
+#gate #submit {
+  width: 100%;
+  min-height: 54px;
+  padding: .8rem 1rem;
+  margin-top: 1.15rem;
+  color: white;
+  font-size: 1.075rem;
+  background: #205640;
+  border: 1px solid transparent;
+  border-radius: .7rem;
+}
+#gate #submit:disabled { background: #536b60; cursor: wait; }
+@media (hover: hover) {
+  #gate #language:hover, #gate #reveal:hover { background: #e6eee6; }
+  #gate #submit:enabled:hover { background: #143e2c; }
+}
+@media (max-height: 680px) {
+  #gate::before { opacity: .25; }
+  #gate .entry { padding: .5rem 0; }
+  #gate .crest img { width: 50px; height: 50px; }
+  #gate #form { margin-top: 1.35rem; }
+  #gate::after { flex-basis: 1rem; }
+}
+@media (max-height: 520px) {
+  #gate::before, #gate .crest { display: none; }
+}
+@media (scripting: none) {
+  #gate #form, #gate #language { display: none; }
+}
