@@ -73,14 +73,24 @@ export function handler(vault, key, expectedHash = digest) {
       // private package is accepted, once, with a write-if-absent precondition.
       if (path==='/initialise') {
         if (await start()) return send(410);
-        if (method==='GET') return send(200,migrationPage,'text/html');
-        if (method!=='POST' || h.origin!=='https://'+h.host ||
-            !h['content-type']?.startsWith('multipart/form-data;')) return send(403);
+        // Native multipart navigation can send Origin: null when the
+        // source document uses no-referrer. Keep the header on this form
+        // for same-origin submissions only. Reject cross-site navigation.
+        if (method==='GET') {
+          res.setHeader('Referrer-Policy','same-origin');
+          return send(200,migrationPage,'text/html');
+        }
+        const sameSite = h.origin === 'https://'+h.host ||
+          (h.origin === 'https://medis-dot-poemgenerator-492211.nw.r.appspot.com' &&
+           h['sec-fetch-site'] === 'same-origin');
+        if (method!=='POST' || !sameSite || (h['sec-fetch-site'] && h['sec-fetch-site']!=='same-origin'))
+          return send(403,'This import requires the original same-site form.','text/plain');
+        if(!h['content-type']?.startsWith('multipart/form-data;'))return send(415);
         const form=await new Response(await read(req,4000000),{headers:{'content-type':h['content-type']}}).formData();
         const file=form.get('package');
         if(!(file instanceof File))return send(400);
         const bytes=Buffer.from(await file.arrayBuffer());
-        if(createHash('sha256').update(bytes).digest('hex')!==expectedHash)return send(403);
+        if(createHash('sha256').update(bytes).digest('hex')!==expectedHash)return send(403,'Unrecognised import file.','text/plain');
         const doc=JSON.parse(bytes);
         if(!doc.versions.length || !doc.versions.every((v,i)=>v.rev===i && validTree(v.data)))return send(422);
         if(!await vault.write('original',doc))return send(409);
