@@ -31,11 +31,16 @@ test('locked import, private reads and writes, history and simultaneous saves',a
   const origin='https://ignasz.uk';
   const headers={origin,'content-type':'application/json'};
   const login=p=>call('/login',{method:'POST',headers,body:JSON.stringify({phrase:p})});
-  const upload=body=>{
+  const upload=(body,source='https://'+host)=>{
     const form=new FormData();
     form.set('package',new Blob([body]),'import.bundle');
-    return call('/initialise',{method:'POST',headers:{origin:'https://'+host},body:form});
+    return call('/initialise',{method:'POST',headers:{origin:source,'sec-fetch-site':source==='https://'+host?'same-origin':'cross-site'},body:form});
   };
+  const page=await call('/initialise');
+  assert.equal(page.status,200);
+  assert.equal(page.headers.get('referrer-policy'),'same-origin');
+  assert.equal((await upload(pkg,'https://example.org')).status,403);
+  assert.equal((await upload(pkg,'null')).status,403);
   assert.equal((await upload('wrong')).status,403);
   assert.equal((await upload(pkg)).status,201);
   assert.equal((await upload(pkg)).status,410);

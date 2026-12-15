@@ -48,7 +48,8 @@ jobs:
           cd "$RUNNER_TEMP/medis"
           found=$(gcloud app services list --filter='id=medis' --format='value(id)')
           if [[ "$found" == medis ]]; then
-            old=$(gcloud app versions list --service=medis --filter='traffic_split>0' --format='value(id)')
+            old=$(gcloud app services describe medis --format='json(split)' |
+              python3 -c 'import json,sys; old, = [k for k,v in json.load(sys.stdin)["split"]["allocations"].items() if float(v)>0]; print(old)')
             [[ "$old" =~ ^[a-z0-9-]+$ ]] || exit 1
             key=$(gcloud app versions describe "$old" --service=medis --format='value(envVariables.MEDIS_KEY)')
             echo "PREVIOUS=$old" >> "$GITHUB_ENV"
@@ -76,7 +77,13 @@ jobs:
               *) return 1 ;;
             esac
           }
-          verify "https://$VERSION-dot-medis-dot-$HOST"
+          candidate="https://$VERSION-dot-medis-dot-$HOST"
+          verify "$candidate"
+          if [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$candidate/initialise")" == 200 ]]; then
+            curl -fsS -D - -o /dev/null "$candidate/initialise" | grep -i '^referrer-policy: same-origin'
+            curl -sS -H "Origin: $candidate" -H 'Sec-Fetch-Site: same-origin' \
+              -F 'package=@medis/server/import.html' "$candidate/initialise" | grep -F 'Unrecognised import file.'
+          fi
           gcloud app services set-traffic medis --splits="$VERSION=1" --quiet
           if ! (set -e; verify "https://medis-dot-$HOST"); then
             if [[ -n "${PREVIOUS:-}" ]]; then
