@@ -23,8 +23,10 @@ test('all five projects and both sets of local game assets resolve', async () =>
   const home = await readFile(new URL('index.html', site), 'utf8');
   const links = Array.from(home.matchAll(/<a href="([^"]+)"/g), m => m[1]);
   assert.equal(new Set(links).size, 5);
-  for (const path of [...links, 'images/engravings.jpg', 'images/iz.svg']) {
-    await access(new URL(path, site));
+  assert.ok(links.includes('vesper/'));
+  assert.ok(!links.some(link => link.startsWith('game-of-life/')));
+  for (const path of [...links, 'images/engravings.jpg', 'images/iz.svg', 'images/vesper.svg']) {
+    await access(new URL(path.endsWith('/') ? path + 'index.html' : path, site));
   }
   for (const path of ['caesar-poem/index.html', 'Sisyphus/index.html']) {
     const page = new URL(path, site);
