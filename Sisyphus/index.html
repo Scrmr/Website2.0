@@ -8,10 +8,10 @@
   <title>Sisyphus — IgnasZ</title>
   <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=4">
-  <script defer src="../poetry.js?v=4"></script>
+  <script defer src="../poetry.js?v=5"></script>
   <script defer src="ascent.js?v=4"></script>
   <script defer src="slope.js?v=4"></script>
-  <script defer src="game.js?v=5"></script>
+  <script defer src="game.js?v=6"></script>
 </head>
 <body data-screen="intro">
   <header>
@@ -85,9 +85,10 @@
         <div id="seed" hidden><q id="opening"></q><button id="forget">Start with a blank page</button></div>
         <div class="actions">
           <div id="source" hidden><button class="primary" id="begin" aria-describedby="notice">Begin the ascent <span>→</span></button></div>
-          <button id="written">Play offline</button>
+          <button id="written">Climb from memory</button>
+          <button id="retry" hidden>Call the Fates</button>
         </div>
-        <p class="small" id="notice" role="status">Checking for live verse…</p>
+        <p class="small" id="notice" role="status">The Fates are gathering their threads…</p>
         <button id="previous" hidden>Read earlier draft</button>
         <noscript>Please enable JavaScript to play Sisyphus.</noscript>
       </div>
@@ -103,18 +104,18 @@
         </div>
         <div id="waiting" hidden>
           <p role="status" id="status"></p>
-          <button id="continue-live" hidden>Continue with OpenAI →</button>
-          <button id="use-book">Use written lines</button>
+          <button id="continue-live" hidden>Continue the ascent →</button>
+          <button id="use-book">Climb from memory</button>
         </div>
         <p id="advice" role="status" hidden></p>
         <div class="tools">
           <button id="undo">↶ Revise</button>
           <button id="hint">Hint</button>
           <span class="rule"></span>
-          <button id="mode">Use written lines</button>
+          <button id="mode">From memory</button>
           <button id="restart">Restart</button>
         </div>
-        <p class="small" id="credit"></p>
+        <p class="small" id="credit" role="status"></p>
       </div>
 
       <div id="end" hidden>
@@ -133,6 +134,7 @@
     <form method="dialog">
       <h2 id="rules-title">How to play</h2>
       <p id="rule-goal"></p>
+      <p>A line is a turn. Steps measure distance. Between ascents the gods make the path longer or shorter, but you always have eight lines.</p>
       <p>Each line changes your pace first. The stone then travels that many steps. Your pace starts at 1 and stays between 0 and 4.</p>
       <dl>
         <dt>Push</dt><dd>Increase your pace by one.</dd>
@@ -141,6 +143,7 @@
       </dl>
       <p>Go one step too far and the stone slips one step back from the summit, coming to rest. Two too far, two back, and so on.</p>
       <p>Revise as often as you like. A hint offers one move towards a solution.</p>
+      <p>The Fates weave new lines from the ones you choose. Climb from memory to draw on the old verses instead.</p>
       <button class="primary" autofocus>Understood</button>
     </form>
   </dialog>
