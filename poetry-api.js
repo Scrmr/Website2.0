@@ -157,6 +157,8 @@ export function createPoetryHandlers({ createClient, budget, env = process.env }
       const decision = await budget.reserve(visitor, bytes);
       if (controller.signal.aborted || res.destroyed) return;
       if (decision?.allowed !== true) {
+        // The games run on a different origin to the app server.
+        res.set('Access-Control-Expose-Headers', 'Retry-After');
         res.set('Retry-After', String(decision?.retryAfter || 60));
         if (!decision || decision.unavailable) {
           return fail(res, 503, 'unavailable', 'Live poetry is temporarily unavailable.');

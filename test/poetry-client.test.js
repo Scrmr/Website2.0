@@ -6,9 +6,10 @@ import vm from 'node:vm';
 const site = new URL('../', import.meta.url);
 const script = await readFile(new URL('poetry.js', site), 'utf8');
 const enabled = { livePoetry: true, poetryBudget: 'shared-v1', sisyphus: 'ascent-v1' };
+const technicalCopy = /\b(?:OpenAI|AI|live verse)\b/i;
 function client(fetch, origin = 'https://ignasz.uk', timers = {}) {
   const window = {};
-  vm.runInNewContext(script, { window, location: { origin }, fetch, AbortController, setTimeout, clearTimeout, ...timers });
+  vm.runInNewContext(script, { window, location: { origin }, fetch, AbortController, Date, setTimeout, clearTimeout, ...timers });
   return window.Poetry;
 }
 
@@ -30,7 +31,8 @@ test('all five projects and both sets of local game assets resolve', async () =>
     const html = await readFile(page, 'utf8');
     assert.match(html, /<script defer src="\.\.\/poetry\.js[^"]*"><\/script>\s*<script defer/);
     assert.match(html, /id="(?:source|live-writing)" hidden/);
-    assert.match(html, /OpenAI|aria-describedby="notice"/);
+    if (path.startsWith('Sisyphus')) assert.doesNotMatch(html, technicalCopy);
+    else assert.match(html, /OpenAI/);
     for (const [, asset] of html.matchAll(/(?:src|href)="([^"]+)"/g)) await access(new URL(asset, page));
   }
 });
@@ -104,6 +106,27 @@ test('both live actions use the deployed routes, without automatic retries', asy
   ]);
 });
 
+const limited = () => new Response('', { status: 429, headers: { 'Retry-After': '45' } });
+
+test('the server cooldown gates free status checks and never replays a paid request', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const methods = [];
+  const api = client((url, {method}) => {
+    methods.push(method);
+    return method === 'GET' ? Response.json(enabled) : limited();
+  });
+  await api.ready;
+  await assert.rejects(api.phrases([]), {code: 'limited'});
+  assert.equal(api.retryAt, Date.now() + 45000);
+  t.mock.timers.tick(44999);
+  assert.equal(await api.refresh(), false);
+  assert.deepEqual(methods, ['GET', 'POST']);
+  t.mock.timers.tick(1);
+  assert.equal(await api.refresh(), true);
+  assert.equal(api.ascentReady, true);
+  assert.deepEqual(methods, ['GET', 'POST', 'GET']);
+});
+
 test('provider failure, invalid response and cancellation leave control with the player', async () => {
   const offline = await availableClient(() => Response.json({code: 'quota'}, {status: 503}));
   await assert.rejects(offline.poem('dawn'), { code: 'quota', retryable: false });
@@ -147,15 +170,17 @@ async function game(path, reply, status = enabled, storage = new Map()) {
     querySelector: get, querySelectorAll: () => choices,
   };
   const posts = [];
+  const sessionStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k,v) };
   const Poetry = client((url, init) => {
     if (init.method === 'GET') return Response.json(status);
     posts.push(JSON.parse(init.body));
     return reply(init.signal, posts.at(-1));
-  });
+  }, undefined, {sessionStorage});
   const code = await readFile(new URL(path, site), 'utf8');
   const context = vm.createContext({
-    document, window: { Poetry, Slope: { show() {}, preview() {} } }, AbortController,
-    sessionStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k,v) },
+    document, window: { ...element(), Poetry, Slope: { show() {}, preview() {} } }, AbortController,
+    Date, clearTimeout, setTimeout: (fn, delay) => setTimeout(fn, delay).unref(),
+    sessionStorage,
   });
   if (path.startsWith('Sisyphus')) {
     vm.runInContext(await readFile(new URL('Sisyphus/ascent.js', site), 'utf8'), context);
@@ -239,17 +264,26 @@ const sample = (_, {lineNumber}) => Response.json({phrases:
 });
 const route = [1, 1, 0, 1, 0, 2, 2, 2];
 
+function checkStory(get) {
+  for (const id of ['notice', 'status', 'credit', 'mode', 'written', 'continue-live', 'use-book']) {
+    assert.doesNotMatch(get(id).textContent, technicalCopy);
+  }
+}
+
 test('the live ascent requires a compatible server and an explicit start', async () => {
   const old = await climb(sample, {...enabled,sisyphus:undefined});
   assert.equal(old.get('source').hidden,true);
+  checkStory(old.get);
   await old.get('begin').fire();
   assert.equal(old.posts.length,0);
   const {get, choices, posts, body} = await climb(sample);
   assert.equal(body.dataset.screen, 'intro');
   assert.equal(get('source').hidden, false);
-  assert.match(get('notice').textContent, /OpenAI/);
+  assert.match(get('notice').textContent, /Fates/);
+  checkStory(get);
   assert.equal(posts.length, 0);
   await get('begin').fire();
+  checkStory(get);
   const poem = [];
   for (const [i, pick] of route.entries()) {
     assert.deepEqual(posts[i], {poemSoFar: poem.slice(), lineNumber:i + 1});
@@ -265,6 +299,8 @@ test('the live ascent requires a compatible server and an explicit start', async
   get('page-lines').children[4].fire();
   assert.equal(body.dataset.screen,'intro');
   assert.equal(get('opening').textContent,poem[4]);
+  assert.match(get('promise').textContent,/shorter/i);
+  assert.match(get('promise').textContent,/10 steps/);
   assert.equal(posts.length, 8);
   await get('begin').fire();
   assert.deepEqual(posts[8], {poemSoFar:[poem[4]], lineNumber:2});
@@ -289,7 +325,7 @@ test('revising restores the choices and replaying a branch does not buy the same
 });
 
 test('offline ascent can be lost, revised and won without a single generation call', async () => {
-  const {get, choices, posts, body} = await climb(sample);
+  const {get, choices, posts, body, storage} = await climb(sample);
   get('written').fire();
   for (let i=0;i<8;i++) await choices[2].fire();
   assert.equal(body.dataset.screen,'end');
@@ -303,6 +339,10 @@ test('offline ascent can be lost, revised and won without a single generation ca
   get('again').fire();
   assert.equal(get('poem').children.length,0);
   assert.equal(posts.length,0);
+  const reload = await climb(sample, enabled, storage);
+  assert.equal(reload.get('chapter').textContent, 'Ascent 2');
+  const fresh = await climb(sample);
+  assert.equal(fresh.get('chapter').textContent, 'The bargain');
 });
 
 test('failed or malformed generations automatically switch to written verse and preserve the poem', async () => {
@@ -317,11 +357,60 @@ test('failed or malformed generations automatically switch to written verse and 
     await choices[2].fire();
     assert.deepEqual(posts[1], {poemSoFar:['I feel the sun 1'],lineNumber:2});
     assert.equal(get('poem').children[0].textContent,'I feel the sun 1');
-    assert.match(get('credit').textContent,/written collection/);
+    assert.match(get('credit').textContent,/memory/i);
+    checkStory(get);
     for (let i=0;i<7;i++) await choices[0].fire();
     assert.equal(get('poem').children.length,8);
     assert.equal(posts.length,2);
   }
+});
+
+test('the next ascent unlocks in the same tab after a cooldown, without a paid retry', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const {get, posts, choices} = await climb(limited);
+  await get('begin').fire();
+  for (const pick of route) await choices[pick].fire();
+  get('again').fire();
+  assert.equal(get('source').hidden, true);
+  assert.match(get('notice').textContent, /Try again at/);
+  checkStory(get);
+  t.mock.timers.tick(44999);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('source').hidden, true);
+  t.mock.timers.tick(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('source').hidden, false);
+  assert.equal(posts.length, 1);
+});
+
+test('a cooldown survives reload and the Fates only return to the poem on request', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const first = await climb((signal, body) => body.lineNumber === 1 ? sample(signal, body) : limited());
+  await first.get('begin').fire();
+  await first.choices[1].fire();
+  const {get, posts} = await climb(sample, enabled, first.storage);
+  assert.match(get('credit').textContent, /Try again at/);
+  assert.equal(get('mode').hidden, true);
+  assert.equal(get('poem').children[0].textContent, 'I walk in step 1');
+  t.mock.timers.tick(45000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get('mode').hidden, false);
+  assert.equal(get('mode').textContent, 'Call the Fates');
+  assert.equal(posts.length, 0);
+  await get('mode').fire();
+  assert.deepEqual(posts, [{poemSoFar:['I walk in step 1'], lineNumber:2}]);
+  assert.equal(get('credit').textContent, '');
+});
+
+test('a failed startup check can be repeated without reloading or spending', async () => {
+  const status = {...enabled, livePoetry:false};
+  const {get, posts} = await climb(sample, status);
+  assert.equal(get('retry').hidden, false);
+  status.livePoetry = true;
+  await get('retry').fire();
+  assert.equal(get('source').hidden, false);
+  assert.equal(get('retry').hidden, true);
+  assert.equal(posts.length, 0);
 });
 
 test('going offline cancels pending suggestions and cannot be undone by a late reply', async () => {
@@ -332,6 +421,8 @@ test('going offline cancels pending suggestions and cannot be undone by a late r
   });
   const pending=get('begin').fire();
   assert.equal(get('choices').hidden,true);
+  assert.equal(get('status').textContent, 'The Fates are weaving the next three lines…');
+  checkStory(get);
   get('use-book').fire();
   assert.equal(signal.aborted,true);
   const original=choices[0].querySelector('.line').textContent;
@@ -353,6 +444,7 @@ test('reload restores a live draft without spending, and a previous free-text dr
   assert.equal(posts.length,0);
   assert.equal(get('poem').children[0].textContent,'I walk in step 1');
   assert.equal(get('continue-live').hidden,false);
+  checkStory(get);
   await get('continue-live').fire();
   assert.equal(posts.length,0);
   await choices[1].fire();

@@ -90,6 +90,7 @@ test('both games share one rolling budget, with no reservation on invalid or exc
   const limited = await h.send();
   assert.equal(limited.statusCode, 429);
   assert.equal(limited.headers['Retry-After'], '45');
+  assert.equal(limited.headers['Access-Control-Expose-Headers'], 'Retry-After');
   assert.equal(h.calls.length, 20);
   h.advance(45_000);
   assert.equal((await h.send()).statusCode, 200);

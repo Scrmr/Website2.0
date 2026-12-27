@@ -33,7 +33,9 @@
 
   let cycle = 0, history = [], locked = false, board = null;
   let screen = 'intro', live = false, available = false, checked = false;
-  let pending = null, paused = false, note = '', old = [];
+  let pending = null, paused = false, interrupted = false, old = [];
+  let wakeTimer;
+  const gathering = 'The Fates are gathering their threads…';
   const cache = new Map();
   const goal = () => target(cycle);
   const picks = () => history.map(turn => turn.pick);
@@ -49,7 +51,7 @@
 
   function save() {
     try {
-      sessionStorage.setItem(key, JSON.stringify({cycle, history, board, locked, live, screen}));
+      sessionStorage.setItem(key, JSON.stringify({cycle, history, board, locked, live, screen, interrupted}));
     } catch { /* Play without storage in private browsers. */ }
   }
 
@@ -72,27 +74,41 @@
           (draft.screen === 'intro' && draft.history.length !== Number(draft.locked)) ||
           (draft.screen === 'end') !== (draft.history.length === count)) return;
       ({cycle, history, locked, screen, live, board} = draft);
+      interrupted = !live && draft.interrupted === true;
       // Returning to a tab never starts a new paid request.
       paused = live && screen === 'play';
       if (live && screen === 'end') live = false;
     } catch { /* Ignore damaged or inaccessible session data. */ }
   }
 
+  const retryTime = () => window.Poetry?.retryAt || 0;
+
+  function resting() {
+    const at = retryTime();
+    if (at <= Date.now()) return 'The Fates are silent for now.';
+    const date = new Date(at);
+    const today = date.toDateString() === new Date(Date.now()).toDateString();
+    const time = date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    const day = today ? '' : ' on ' + date.toLocaleDateString([], {day:'numeric', month:'short'});
+    return 'The Fates are resting. Try again at ' + time + day + '.';
+  }
+
   function intro() {
     $('chapter').textContent = cycle === 0 ? 'The bargain' : 'Ascent ' + (cycle + 1);
     $('promise').textContent = cycle === 0
       ? 'The gods have made you a promise. Bring the stone to rest on the summit in eight lines of verse, and you may go home.'
-      : 'The gods have moved the summit to step ' + goal() + '. The terms are the same. Eight lines, and the stone must come to rest.';
+      : 'While you walked back, the gods made the path ' + (goal() < target(cycle - 1) ? 'shorter' : 'longer') +
+        '. The summit is now ' + steps(goal()) + ' away. You still have eight lines to bring the stone to rest.';
     $('invitation').hidden = locked;
     $('seed').hidden = !locked;
     $('opening').textContent = locked ? lines()[0] : '';
     $('previous').hidden = old.length === 0;
     $('source').hidden = !available;
     $('written').classList.toggle('primary', !available && checked);
-    $('written').textContent = available ? 'Play offline' : 'Begin with written lines';
-    $('notice').textContent = !checked ? 'Checking for live verse…' : available
-      ? 'OpenAI writes three choices at a time using only the lines you choose.'
-      : 'Live verse is unavailable. You can still climb with the written collection.';
+    $('retry').hidden = !checked || available || retryTime() > Date.now() || !window.Poetry?.refresh;
+    $('notice').textContent = !checked ? gathering : available
+      ? 'The Fates weave new lines from your choices. From memory, you draw on the old verses.'
+      : resting() + ' You can still climb from memory.';
   }
 
   function verse() {
@@ -144,14 +160,15 @@
     $('choices').hidden = waiting;
     $('waiting').hidden = !waiting;
     $('status').textContent = paused
-      ? (checked ? 'Continue this poem? OpenAI receives the lines you have chosen.' : 'Checking for live verse…')
-      : 'OpenAI is writing the next three lines…';
-    $('continue-live').hidden = !paused || !available;
-    $('mode').hidden = waiting || !live;
-    $('mode').textContent = 'Go offline';
-    $('credit').textContent = waiting ? '' : note || (board.ai
-      ? (live ? 'Live verse · OpenAI' : 'Saved choices · New lines will come from the collection.')
-      : 'Written collection · Offline');
+      ? (!checked ? gathering : available ? 'Pick up the thread of your poem?' : resting())
+      : 'The Fates are weaving the next three lines…';
+    $('continue-live').hidden = !paused || !checked || (!available && (retryTime() > Date.now() || !window.Poetry?.refresh));
+    $('continue-live').textContent = available ? 'Continue the ascent →' : 'Call the Fates';
+    $('mode').hidden = waiting || (!live && !(interrupted && available));
+    $('mode').textContent = live ? 'From memory' : 'Call the Fates';
+    $('credit').textContent = waiting || live ? '' : !interrupted ? 'From memory' :
+      (available ? 'Call the Fates for new lines or finish this poem from memory.' :
+        resting() + ' You can finish this poem from memory.');
     if (waiting) return;
     const here = state();
     buttons.forEach((button, i) => {
@@ -168,10 +185,10 @@
     pending = null;
   }
 
-  function written(message = '') {
+  function written(fallback = false) {
     cancel();
     live = paused = false;
-    note = message;
+    interrupted = fallback;
     const past = lines();
     const options = local[cycle % 2][history.length].map((line, i) => {
       if (!past.includes(line)) return line;
@@ -184,7 +201,7 @@
 
   async function deal() {
     if (screen !== 'play' || pending || paused) return;
-    if (!live) return written(note);
+    if (!live) return written(interrupted);
     const prefix = positionKey();
     if (cache.has(prefix)) {
       board = cache.get(prefix);
@@ -207,10 +224,11 @@
       cache.set(prefix, board);
       showOptions();
       save();
-    } catch (error) {
+    } catch {
       if (request !== pending) return;
-      if (['offline','limited','quota'].includes(error.code)) available = false;
-      written('Live verse paused. Using the written collection for the rest of this climb.');
+      available = window.Poetry?.ascentReady === true;
+      written(true);
+      scheduleCheck();
     } finally {
       if (request === pending) pending = null;
     }
@@ -221,7 +239,7 @@
     live = withAI;
     screen = 'play';
     board = null;
-    note = '';
+    interrupted = false;
     draw();
     $('round').focus({preventScroll:true});
     return deal();
@@ -261,8 +279,9 @@
     live = paused = false;
     locked = !!carry;
     history = carry ? [carry] : [];
-    note = '';
+    interrupted = false;
     draw();
+    if (!available) recheck();
     (available ? $('begin') : $('written')).focus({preventScroll:true});
   }
 
@@ -320,6 +339,7 @@
 
   $('begin').addEventListener('click', () => start(true));
   $('written').addEventListener('click', () => start(false));
+  $('retry').addEventListener('click', recheck);
   $('forget').addEventListener('click', () => reset(false));
   $('hint').addEventListener('click', () => {
     const clue = hint(picks(), goal());
@@ -331,14 +351,21 @@
       : 'Try ' + next + ' for line ' + (history.length + 1) + '.';
   });
   $('continue-live').addEventListener('click', () => {
-    if (!available || !paused) return;
+    if (!paused) return;
+    if (!available) return recheck();
     paused = false;
     if (!board) return deal();
     showOptions();
     save();
   });
   $('use-book').addEventListener('click', () => written());
-  $('mode').addEventListener('click', () => written());
+  $('mode').addEventListener('click', () => {
+    if (live) return written();
+    if (!interrupted || !available || screen !== 'play') return;
+    interrupted = false;
+    live = true;
+    return deal();
+  });
   $('undo').addEventListener('click', undo);
   $('revise').addEventListener('click', undo);
   $('again').addEventListener('click', () => reset(true));
@@ -371,16 +398,37 @@
     } catch { $('music-label').textContent = 'Retry music'; }
   });
 
-  load();
-  draw();
-  if (screen === 'play' && !paused && !board) written();
-  Promise.resolve(window.Poetry?.ready).catch(() => false).then(ready => {
+  // A timer can restore the choice to ask the Fates. Only the player can
+  // request new lines, even when a suspended tab resumes mid-poem.
+  function scheduleCheck() {
+    clearTimeout(wakeTimer);
+    const delay = retryTime() - Date.now();
+    if (delay > 0) wakeTimer = setTimeout(recheck, Math.min(delay, 2147000000));
+  }
+
+  function recheck() {
+    if (!checked || available || !window.Poetry?.refresh) return;
+    if (retryTime() > Date.now()) return scheduleCheck();
+    checked = false;
+    if (screen === 'intro') intro();
+    else if (screen === 'play' && paused) showOptions();
+    return window.Poetry.refresh().then(onReady, () => onReady(false));
+  }
+
+  function onReady(ready) {
     checked = true;
     available = !!ready && window.Poetry.ascentReady === true;
     if (screen === 'intro') intro();
-    else if (screen === 'play' && paused) {
-      if (available) showOptions();
-      else written('Live verse is unavailable. Your poem continues offline.');
-    }
+    else if (screen === 'play' && (paused || interrupted)) showOptions();
+    scheduleCheck();
+  }
+
+  load();
+  draw();
+  if (screen === 'play' && !paused && !board) written(interrupted);
+  window.addEventListener('online', recheck);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) recheck();
   });
+  Promise.resolve(window.Poetry?.ready).then(onReady, () => onReady(false));
 })();

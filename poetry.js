@@ -8,8 +8,33 @@
   const anonymous = { credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer' };
   let enabled = false;
   let ascent = false;
+  let checking = null;
+  let retryAt = 0;
+  const cooldownKey = 'poetry.retry.v1';
+  const maxWait = 31 * 86400;
+  try {
+    const at = Number(sessionStorage.getItem(cooldownKey));
+    if (at > Date.now() && at <= Date.now() + maxWait * 1000) retryAt = at;
+  } catch { /* Storage may be disabled. The server always enforces the limit. */ }
+
+  function pause(seconds) {
+    enabled = ascent = false;
+    const delay = Number.isInteger(seconds) && seconds > 0 && seconds <= maxWait ? seconds : 60;
+    retryAt = Date.now() + delay * 1000;
+    try { sessionStorage.setItem(cooldownKey, String(retryAt)); } catch { /* In memory only. */ }
+  }
+
+  // Recheck configuration only. Never replay a generation request.
+  function refresh() {
+    if (Date.now() < retryAt) return Promise.resolve(false);
+    if (checking) return checking;
+    retryAt = 0;
+    checking = checkAvailability().finally(() => { checking = null; });
+    return checking;
+  }
 
   async function checkAvailability() {
+    enabled = ascent = false;
     if (!server) return false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
@@ -55,7 +80,9 @@
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         const code = response.status === 429 ? 'limited' : data?.code || 'unavailable';
-        if (['offline', 'quota', 'limited'].includes(code)) enabled = false;
+        if (['offline', 'quota', 'limited'].includes(code) || response.headers?.has('Retry-After')) {
+          pause(Number(response.headers?.get('Retry-After')));
+        }
         throw problem(code);
       }
       if (!data) throw problem('invalid_output');
@@ -71,7 +98,9 @@
   }
 
   window.Poetry = Object.freeze({
-    ready: checkAvailability(),
+    ready: refresh(),
+    refresh,
+    get retryAt() { return retryAt; },
     get ascentReady() { return ascent; },
     async poem(theme, signal) {
       const result = await post('/generate-poem', { input: theme }, signal);
