@@ -275,13 +275,14 @@
         here.slip ? 'Over the crest.' :
           (summit - here.step === 1 ? 'One step' : steps(summit - here.step)) + ' short.';
     $('story').textContent = success
-      ? 'For one breath the stone stands perfectly still. You have kept your promise. The gods say nothing.'
+      ? 'For one breath the stone stands perfectly still. You wait for the gods to keep their word.'
       : here.step === summit ? 'You reach the summit as the last word leaves your mouth. The stone is still moving.'
       : here.slip ? 'Your last line sends the stone past the summit. It slips back ' + steps(here.slip) + '.'
       : 'The eighth line ends before the path does. You can go back and change a line.';
     $('keepsake').textContent = success
       ? 'Then it rolls down again. On the walk back, you find yourself repeating a line you love.'
-      : 'The stone rolls back. The poem is yours to keep.';
+      : here.step ? 'The stone rolls back. The poem is yours to keep.'
+        : 'The stone is where you found it. The poem is yours to keep.';
     $('copied').textContent = '';
   }
 
