@@ -8,8 +8,7 @@
   <title>Sisyphus — IgnasZ</title>
   <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
-  <script defer src="../poetry.js"></script>
-  <script defer src="game.js"></script>
+  <script defer src="game.js?v=2"></script>
 </head>
 <body>
   <header><a href="../" aria-label="IgnasZ home">IZ</a></header>
@@ -51,7 +50,7 @@
         <div role="status"><h2 id="score">Dark Self</h2><p id="feedback"></p></div>
       </div>
 
-      <div id="source">
+      <div id="source" hidden>
         <button id="mode" type="button">Use live AI</button>
         <span id="notice" role="status"></span>
       </div>
@@ -70,6 +69,7 @@
       <noscript>Please enable JavaScript to play Sisyphus.</noscript>
       <div class="tools">
         <button type="button" id="music-control">Play music</button>
+        <button type="button" id="setting" hidden>Switch setting</button>
         <button type="button" id="restart-button" hidden>Start over</button>
       </div>
       <audio preload="none" id="background-music" loop src="music/background-music.mp3"></audio>

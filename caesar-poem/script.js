@@ -36,6 +36,7 @@
       words: ['father', 'mountains', 'shore', 'looking']
     }
   ];
+  const titles = ['Dusk', 'Memory', 'Fortune', 'Absence', 'Crossings', 'Ruins', 'Autumn', 'Home'];
   const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
   const SHIFT = 3;
   const MAX_GUESSES = 10;
@@ -181,15 +182,34 @@
     if (focus) source.focus();
   }
 
-  function nextPoem(focus) {
-    bookIndex = (bookIndex + 1) % collection.length;
-    play(collection[bookIndex], 'Collection  ·  ' + numerals[bookIndex], focus);
+  function openPoem(index, focus = true) {
+    bookIndex = index;
+    play(collection[index], numerals[index] + '  ·  ' + titles[index], focus);
   }
+  function nextPoem(focus) {
+    openPoem((bookIndex + 1) % collection.length, focus);
+  }
+  const themes = titles.map((title, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const numeral = document.createElement('span');
+    numeral.textContent = numerals[i];
+    button.append(numeral, title);
+    button.addEventListener('click', () => {
+      stopRequest();
+      if (bookIndex === i) dialog.close();
+      else openPoem(i);
+    });
+    byId('themes').append(button);
+    return button;
+  });
   container.addEventListener('animationend', () => container.classList.remove('arrive'));
   another.addEventListener('click', () => nextPoem());
   byId('custom').addEventListener('click', () => {
     notice.textContent = '';
+    themes.forEach((button, i) => button.setAttribute('aria-current', String(i === bookIndex)));
     dialog.showModal();
+    themes[bookIndex < 0 ? 0 : bookIndex].focus();
   });
 
   function setPending(controller) {
@@ -203,6 +223,7 @@
     setPending(null);
   }
   byId('dismiss').addEventListener('click', () => dialog.close());
+  byId('live-writing').hidden = !window.Poetry;
   dialog.addEventListener('close', stopRequest);
   byId('local').addEventListener('click', () => {
     stopRequest();
@@ -215,7 +236,7 @@
 
   byId('theme').addEventListener('submit', async event => {
     event.preventDefault();
-    if (request) return;
+    if (request || !window.Poetry) return;
     const topic = theme.value.trim();
     if (!topic || topic.split(/\s+/).length > 10) {
       notice.textContent = 'Enter a theme of one to ten words.';
@@ -229,6 +250,7 @@
       const result = await window.Poetry.poem(topic, controller.signal);
       if (request !== controller || !dialog.open) return;
       play(result, 'Written for you');
+      bookIndex = -1;
       theme.value = '';
     } catch (error) {
       if (request !== controller || !dialog.open) return;

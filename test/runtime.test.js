@@ -43,6 +43,7 @@ before(async () => {
       PORT: '0',
       DOTENV_CONFIG_PATH: '/__node24_tests_no_env__',
       OPENAI_API_KEY: 'test-key-not-real',
+      POETRY_ENABLED: '1',
       OPENAI_BASE_URL: `http://127.0.0.1:${upstream.address().port}/v1`,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -237,16 +238,13 @@ test('upstream quota failures do not retry or leak the provider message', async 
   assert.doesNotMatch(JSON.stringify(response.body) + logs, /Mock upstream rejected request/);
 });
 
-test('release checks distinguish an account quota outage from a broken live integration', async () => {
+test('a future live deployment must verify both routes before promotion', async () => {
   const check = () => promisify(execFile)(process.execPath, ['scripts/smoke-live.js'], {
-    env: { BASE_URL: baseURL, EXPECTED_VERSION: 'local', RUN_AI: '1', ALLOW_POETRY_QUOTA_OUTAGE: '1' },
+    env: { BASE_URL: baseURL, EXPECTED_VERSION: 'local', RUN_AI: '1' },
     timeout: 20000,
   });
   reply = { status: 429, code: 'insufficient_quota' };
-  const { stdout, stderr } = await check();
-  assert.match(stderr, /insufficient quota/);
-  assert.doesNotMatch(stdout, /Both live AI features OK/);
-  assert.match(stdout, /Multiplayer hex over polling OK/);
+  await assert.rejects(check, /Live poem request failed/);
   reply = { status: 401, code: 'invalid_api_key' };
   await assert.rejects(check, /Live poem request failed/);
 });

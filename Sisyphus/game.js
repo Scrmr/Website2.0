@@ -107,7 +107,10 @@
     $('round-counter').textContent = complete() ? 'Poem complete' : 'Line ' + (round + 1) + ' of ' + length;
     restart.hidden = !round;
     restart.textContent = complete() ? 'Write another' : 'Start over';
-    $('source').hidden = $('play').hidden = complete();
+    $('source').hidden = complete() || !window.Poetry;
+    $('play').hidden = complete();
+    $('setting').hidden = round > 0 || !!window.Poetry;
+    $('setting').textContent = book === 0 ? 'Try the station' : 'Try the mountain';
     $('finale').hidden = !complete();
     $('decision-graph').replaceChildren();
     for (let i = 0; i < length; i++) {
@@ -170,7 +173,7 @@
   }
 
   async function useLive() {
-    if (complete() || attempts >= 2 || request) return;
+    if (!window.Poetry || complete() || attempts >= 2 || request) return;
     attempts++;
     live = true;
     const controller = new AbortController();
@@ -236,6 +239,12 @@
     useBook();
     buttons[0].focus();
   }
+  $('setting').addEventListener('click', () => {
+    if (history.length) return;
+    book = (book + 1) % stanzas.length;
+    updateProgress();
+    useBook();
+  });
   restart.addEventListener('click', () => {
     if (complete()) startOver();
     else {

@@ -21,6 +21,7 @@ test('all five projects and both sets of local game assets resolve', async () =>
   for (const path of ['caesar-poem/index.html', 'Sisyphus/index.html']) {
     const page = new URL(path, site);
     const html = await readFile(page, 'utf8');
+    assert.doesNotMatch(html, /<script[^>]+src="[^"]*poetry\.js/);
     for (const [, asset] of html.matchAll(/(?:src|href)="([^"]+)"/g)) await access(new URL(asset, page));
   }
 });

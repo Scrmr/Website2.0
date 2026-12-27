@@ -12,7 +12,7 @@ function harness(overrides = {}, complete = request => ({
   const calls = [];
   let clock = 0;
   const api = createPoetryHandlers({
-    env: { OPENAI_API_KEY: 'test-only', ...overrides },
+    env: { OPENAI_API_KEY: 'test-only', POETRY_ENABLED: '1', ...overrides },
     now: () => clock,
     createClient(options) {
       assert.equal(options.maxRetries, 0);
@@ -41,7 +41,7 @@ function harness(overrides = {}, complete = request => ({
 
 test('live generation can be disabled and fails closed on missing keys or invalid limits', async () => {
   for (const settings of [
-    { OPENAI_API_KEY: '' }, { POETRY_ENABLED: '0' }, { POETRY_CALLS_PER_MINUTE: '0' },
+    { OPENAI_API_KEY: '' }, { POETRY_ENABLED: undefined }, { POETRY_ENABLED: '0' }, { POETRY_CALLS_PER_MINUTE: '0' },
     { POETRY_CALLS_PER_DAY: 'invalid' },
   ]) {
     const h = harness(settings);

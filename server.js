@@ -33,7 +33,7 @@ app.use((err, _req, res, _next) => {
 
 app.get('/', (_req, res) => {
   res.json({ status: 'ok', message: 'cypherpoem server is running',
-    node: process.version, version: process.env.GAE_VERSION || 'local' });
+    node: process.version, version: process.env.GAE_VERSION || 'local', livePoetry: poetry.enabled });
 });
 
 const poetry = createPoetryHandlers({
