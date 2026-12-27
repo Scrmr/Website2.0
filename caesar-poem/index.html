@@ -6,9 +6,8 @@
   <meta name="theme-color" content="#0b0b0c">
   <title>Caesar’s Poem — IgnasZ</title>
   <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <script defer src="../poetry.js"></script>
-  <script defer src="script.js"></script>
+  <link rel="stylesheet" href="styles.css?v=2">
+  <script defer src="script.js?v=2"></script>
 </head>
 <body>
   <header><a class="home" href="../" aria-label="IgnasZ home">IZ</a></header>
@@ -48,14 +47,17 @@
   <dialog id="composer" aria-labelledby="composer-title">
     <button class="close" id="dismiss" type="button" aria-label="Close">×</button>
     <h2 id="composer-title">Choose a theme</h2>
-    <p id="information">Up to ten words. Your theme goes to OpenAI when you generate a new poem.</p>
-    <form id="theme">
-      <input id="word-input" aria-label="Poem theme" aria-describedby="information"
-             placeholder="A garden after rain" maxlength="200" autofocus required>
-      <button id="generate-btn" class="primary" type="submit">Generate poem</button>
-    </form>
-    <p id="notice" role="status"></p>
-    <button id="local" type="button">Play from the collection instead</button>
+    <div id="themes"></div>
+    <div id="live-writing" hidden>
+      <p id="information">Up to ten words. Your theme goes to OpenAI when you generate a new poem.</p>
+      <form id="theme">
+        <input id="word-input" aria-label="Poem theme" aria-describedby="information"
+               placeholder="A garden after rain" maxlength="200" required>
+        <button id="generate-btn" class="primary" type="submit">Generate poem</button>
+      </form>
+      <p id="notice" role="status"></p>
+      <button id="local" type="button">Play from the collection instead</button>
+    </div>
   </dialog>
 </body>
 </html>

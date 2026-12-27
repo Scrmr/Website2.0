@@ -68,19 +68,20 @@ jobs:
           deliverables: app.yaml
           version: ${{ env.VERSION_ID }}
           promote: false
+          # Collection-only deployment. Do not give this revision provider credentials.
           env_vars: |
-            OPENAI_API_KEY=${{ secrets.OPENAI_API_KEY }}
+            POETRY_ENABLED=0
       - name: Confirm cloud runtime
         run: |
           runtime=$(gcloud app versions describe "$VERSION_ID" --service default --format='value(runtime)')
           test "$runtime" = nodejs24
           echo "Confirmed runtime: $runtime"
-      - name: Check candidate health, live poetry availability and multiplayer
+      - name: Check health, collection-only mode and multiplayer
         env:
           BASE_URL: ${{ steps.candidate.outputs.version_url }}
           EXPECTED_VERSION: ${{ env.VERSION_ID }}
-          RUN_AI: '1'
-          ALLOW_POETRY_QUOTA_OUTAGE: '1'
+          RUN_AI: '0'
+          EXPECT_OFFLINE: '1'
         run: node scripts/smoke-live.js
       - name: Check traffic has not changed concurrently
         run: |
@@ -99,6 +100,7 @@ jobs:
           BASE_URL: https://poemgenerator-492211.appspot.com
           EXPECTED_VERSION: ${{ env.VERSION_ID }}
           RUN_AI: '0'
+          EXPECT_OFFLINE: '1'
         run: node scripts/smoke-live.js
       - name: Restore previous traffic if promotion or production checks fail
         if: failure() && steps.promote.outcome != 'skipped'

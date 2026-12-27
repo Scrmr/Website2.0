@@ -19,7 +19,8 @@ See [Google's schedule](https://docs.cloud.google.com/appengine/docs/standard/li
 | dotenv | 16.3.1 | 16.6.1 |
 
 The browser CDN and development test client use Socket.IO 4.8.4. The OpenAI
-SDK remains on major 4 with existing Chat Completions calls to `gpt-4o-mini`.
+SDK remains on major 4. Optional poetry uses a configurable Chat Completions model
+and production uses the built-in collections, with paid generation off.
 No Express 5 or SDK major migration is included. The original audit reported
 eight vulnerable production package entries; the refreshed full and production
 lockfile audits reported zero. Audits are snapshots, not complete security audits.
@@ -57,35 +58,46 @@ empty/oversized values. Root health now includes the Node version and
 
 ## Deployment pipeline
 
-Deployment was authorized after the initial patch-only review. The original
-repository's main-branch deployment behavior is retained with additional gates:
-
-1. Pushes/PRs run a clean install, syntax checks, tests and production audit.
-2. After successful validation, main pushes/manual runs authenticate using the
-   existing `GCP_SA_KEY` secret. PRs never deploy or receive deployment secrets.
-3. Save the current traffic allocation. Deploy a unique Node.js 24 candidate
-   with `promote: false`, using the existing `OPENAI_API_KEY` secret.
-4. Confirm its cloud runtime and exercise health/CORS, malformed-input handling,
-   two live AI calls, and square/hex multiplayer over polling.
+1. PRs run a clean install, syntax checks, tests and a production dependency audit.
+2. Main pushes that affect the default service and manual runs validate, then
+   authenticate using the existing `GCP_SA_KEY` secret. Static edits publish
+   through Pages. The two other services have separate workflows.
+3. Save the current traffic allocation and deploy a candidate with no traffic.
+   Set `POETRY_ENABLED=0` and omit the provider key.
+4. Check the runtime, health, CORS and input validation. Verify that both
+   paid routes are disabled, then exercise square and hex multiplayer over polling.
 5. Verify traffic was not changed by another operation, then promote the
    tested version. Recheck the production endpoint's version and multiplayer.
 6. Restore the saved traffic allocation if promotion or production verification
    fails. Preserve previous versions for rollback; do not delete them during
    the rollout.
 
-`RUN_AI=1` makes two paid requests in `scripts/smoke-live.js`; omit it or use `0`
-to skip AI calls. `BASE_URL` selects the target and `EXPECTED_VERSION` rejects
-responses from a different version. The script never receives the API key.
-The candidate receives live requests through its version-specific URL while
-production stays on the previous allocation. The workflow has no PR deployment
-and serializes deployment runs. The environment variable input is a replacement,
-not a merge; account for any additional manually managed variables before future
-changes. [Deployment action documentation](https://github.com/google-github-actions/deploy-appengine).
+The normal release check uses no paid generation. The release fails if the
+reported version, offline state, endpoint responses or multiplayer checks differ
+from expectations.
 
 ```bash
-BASE_URL=https://YOUR-CANDIDATE-URL EXPECTED_VERSION=YOUR-VERSION RUN_AI=1 \
+BASE_URL=https://YOUR-CANDIDATE-URL EXPECTED_VERSION=YOUR-VERSION EXPECT_OFFLINE=1 \
   node scripts/smoke-live.js
 ```
+
+### Optional live writing
+
+Production pages omit the shared `poetry.js` client. The API also defaults to
+off even if a key is present. Mock tests cover live writing without credentials.
+
+To reintroduce paid writing in a future release, enable the service explicitly
+with `POETRY_ENABLED=1` and pass `OPENAI_API_KEY` from the deployment secret.
+Review `OPENAI_MODEL`, the available quota and the account budget first.
+The defaults of 20 attempts per minute and 200 per rolling day are per process.
+Restarts and multiple instances prevent these from guaranteeing a spending cap.
+Configure them via `POETRY_CALLS_PER_MINUTE` and `POETRY_CALLS_PER_DAY`.
+
+For an authorised paid release, replace `EXPECT_OFFLINE` with `RUN_AI=1` in the
+candidate check. This makes two real requests. Require both to pass before
+promotion and verify the new version after promotion without further paid calls.
+Only then load `../poetry.js` with `defer` before each game's script and
+update the collection-only asset test. Keep provider credentials server-side.
 
 ## Website checks
 
@@ -93,17 +105,14 @@ The API root returns JSON; it does not serve the HTML frontend. The frontend is
 published separately by GitHub Pages. Check `https://ignasz.uk` and the Caesar
 Poem, Sisyphus, Probability and Game of Life pages after the Pages deployment.
 Verify images/video/PDF links, console/network errors, mobile layout and game
-controls. Generate a poem, exercise guessing/reset, and advance the Sisyphus
-choices. In two browsers/devices, create/join a room and verify synchronized
+controls. Select a theme, exercise guessing and replay, then try both settings
+in Sisyphus and reload midway through a poem. In two browsers/devices, create/join a room and verify synchronized
 moves, readiness, simulation and disconnect handling. Also check continuous
 placement, reinforcement windows, finite/endless matches and long sessions.
 
-The three interactive clients hard-code the production API hostname outside
-local-host checks. A preview must explicitly point **all three** client files
-(`caesar-poem/script.js`, `Sisyphus/game.js`, `game-of-life/main.js`) at its intended
-backend, using an allowed origin. Otherwise preview actions can hit production.
-Do not broaden production CORS to `*` for testing. Automated HTTP/Socket.IO smoke
-checks do not replace visual and long-session checks.
+Game of Life uses the production API outside local host checks. Point any
+multiplayer preview at its intended backend using a permitted origin. Keep
+the production origin list restricted.
 
 ## Remaining operational limitations
 

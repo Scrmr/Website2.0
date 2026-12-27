@@ -160,6 +160,23 @@ dialog::backdrop { background: #000c }
 dialog .close { position: absolute; top: 2px; right: 2px }
 dialog h2 { font: 1.8rem var(--serif); letter-spacing: -.035em }
 dialog p { margin-top: 14px }
+#themes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 22px 0 14px;
+  gap: 2px 14px;
+}
+#themes button {
+  padding: 12px 0;
+  font: 1.08rem var(--serif);
+  text-align: left;
+  border-top: 1px solid var(--rule);
+}
+#themes button[aria-current="true"], #themes button:hover { color: var(--gold) }
+#themes span { display: inline-block; font-size: .73rem; color: var(--muted); width: 2rem }
+@media (max-width: 365px) {
+  #themes { grid-template-columns: 1fr }
+}
 #theme { display: grid; gap: 12px; margin: 18px 0 4px }
 
 @media (max-width: 800px) {

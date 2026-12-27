@@ -96,11 +96,11 @@ export function createPoetryHandlers({ createClient, env = process.env, now = Da
   const reserve = createBudget(env);
   const model = env.OPENAI_MODEL?.trim() || 'gpt-6-luna';
   const apiKey = env.OPENAI_API_KEY?.trim();
-  const enabled = ['1', 'true'].includes(env.POETRY_ENABLED ?? '1');
+  const enabled = !!apiKey && ['1', 'true'].includes(env.POETRY_ENABLED ?? '0');
   let client;
 
   async function generate(res, prompt, context, parse, format) {
-    const wait = enabled && apiKey ? reserve(now()) : Infinity;
+    const wait = enabled ? reserve(now()) : Infinity;
     if (!Number.isFinite(wait)) {
       return fail(res, 503, 'offline', 'Live poetry is switched off. Play offline instead.');
     }
@@ -155,5 +155,5 @@ export function createPoetryHandlers({ createClient, env = process.env, now = Da
     return generate(res, PHRASE_PROMPT, JSON.stringify({ poemSoFar, lineNumber }), parsePhrases, PHRASE_FORMAT);
   }
 
-  return { poem, phrases };
+  return { poem, phrases, enabled };
 }
