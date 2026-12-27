@@ -39,13 +39,16 @@ header a, header button {
   touch-action: manipulation;
 }
 header :is(a, button):hover { color: #efdaaa }
-:focus-visible { outline: 2px solid #efdaaa; outline-offset: -2px }
+header :focus-visible { outline: 2px solid #efdaaa; outline-offset: -2px }
+#game:focus-visible { outline: 1px solid #93d5c583; outline-offset: -1px }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
 #full path:last-child, :fullscreen #full path:first-child { display: none }
 :fullscreen #full path:last-child { display: initial }
 main { position: relative; min-height: 0; display: grid; place-items: center; container-type: size }
 #stage {
   position: relative;
+  width: min(100vw, calc(60vh - 26.4px));
+  height: min(calc(100vh - 44px), 235.897vw);
   width: min(100cqw, 60cqh);
   height: min(100cqh, 235.897cqw);
   background: #071121;
