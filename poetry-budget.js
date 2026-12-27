@@ -8,7 +8,7 @@ const DAY = 24 * HOUR;
 const PER_MINUTE = 48;
 const PER_VISITOR_HOUR = 600;
 const PER_DAY = 1200;
-const MONTHLY_MICROS = 800_000;
+const MONTHLY_MICROS = 2_000_000;
 const ALERT_MICROS = 500_000;
 const visitorOK = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
 const monthOf = ms => new Date(ms).toISOString().slice(0, 7);
