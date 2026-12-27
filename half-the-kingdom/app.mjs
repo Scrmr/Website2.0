@@ -550,9 +550,9 @@ function render() {
       index === seat ? 'Your house' : mode === 'practice' ? 'Practice opponent' : 'Your rival';
     const delta = projected ? projected[index] - points[index] : 0;
     return '<div class="house"><span class="crest ' + (index ? 'ember' : '') + '">' +
-      icon(index ? 'sun' : 'leaf') + '</span><div class="house-copy"><strong>House ' + house + '</strong><small>' +
-      label + '</small></div><div class="house-score" aria-label="' + points[index] + ' points' +
-      (delta ? ', plus ' + delta + ' if claimed' : '') + '">' + (delta ? '<span class="score-delta">' + points[index] + ' →</span>' + projected[index] : points[index]) + '</div></div>';
+      icon(index ? 'sun' : 'leaf') + '</span><div class="house-copy"><strong><span>House </span>' + house + '</strong><small>' +
+      label + '</small></div><div class="house-score" aria-label="' + amount(points[index], 'point') +
+      (delta ? ', ' + amount(projected[index], 'point') + ' if claimed' : '') + '">' + (delta ? '<span class="score-delta">' + points[index] + ' →</span>' + projected[index] : points[index]) + '</div></div>';
   }).join('');
   const finished = game.phase === 'finished';
   $('#progress-caption').textContent = finished ? '8 of 8 settled' : preview ? 'Eight provinces to settle' : 'Province ' + (game.round + 1) + ' of 8';
