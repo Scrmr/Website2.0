@@ -116,6 +116,31 @@ test('conditional conflicts re-evaluate budget on fresh data and a denied reserv
   assert.equal(f.writes.length, 2);
 });
 
+test('a full day of attempts fits storage, survives a restart and blocks the next write', async () => {
+  const attempts = Array.from({ length: 1199 }, (_, i) =>
+    [start - (1199 - i) * 7000, id]);
+  const f = fixture({ ...active, state: { ...active.state, attempts, reservedMicros: 239_800 } });
+  const budget = () => createPoetryBudget({ store: f.instance(), now: f.now });
+  assert.equal((await budget().reserve(id, 208)).allowed, true);
+  assert.equal(f.envelope().state.attempts.length, 1200);
+  assert.equal(f.envelope().state.reservedMicros, 240_000);
+  assert.ok(Buffer.byteLength(JSON.stringify(f.envelope())) <= 65_536);
+  assert.equal(await f.instance().prepare(), true);
+  assert.deepEqual(await budget().reserve(id, 208), {
+    allowed: false, retryAfter: Math.ceil((attempts[0][0] + 86_400_000 - f.now()) / 1000),
+  });
+  assert.equal(f.writes.length, 1);
+});
+
+test('oversize ledger reads and writes still fail closed', async () => {
+  const large = { padding: 'x'.repeat(65_536) };
+  const f = fixture({ ...active, state: large });
+  await assert.rejects(f.instance().prepare(), /invalid response/);
+  const fresh = fixture(empty);
+  await assert.rejects(fresh.instance().update(() => ({ state: large })), /oversize snapshot/);
+  assert.equal(fresh.writes.length, 0);
+});
+
 test('429 waits then retries, persistent 429 or 412 contention is bounded', async () => {
   const f = fixture(empty);
   const store = f.instance(kind => kind === 'write' && f.writes.length === 1 ? problem(429) : undefined);

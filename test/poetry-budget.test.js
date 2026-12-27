@@ -79,8 +79,8 @@ test('a retried conditional write only warns on the one committed crossing', asy
 
 test('UTC month rollover clears only the monthly allocation and preserves the global minute limit', async () => {
   const at = january - 500;
-  const f = fixture(snapshot(796_200, at), at);
-  await f.allow(19);
+  const f = fixture(snapshot(790_600, at), at);
+  await f.allow(47);
   assert.equal(f.state().reservedMicros, 800_000);
   f.advance(500);
   assert.deepEqual(await f.reserve(bob, 208), { allowed: false, retryAfter: 60 });
@@ -88,32 +88,55 @@ test('UTC month rollover clears only the monthly allocation and preserves the gl
   await f.allow(1, bob);
   assert.equal(f.state().month, '2027-01');
   assert.equal(f.state().reservedMicros, 200);
-  assert.equal(f.state().attempts.length, 21);
+  assert.equal(f.state().attempts.length, 49);
 });
 
-test('one visitor gets 30 per rolling hour, while another can still play', async () => {
+test('one IP can play 75 eight-line ascents in an hour while another can still play', async () => {
   const f = fixture();
-  await f.allow(20);
-  f.advance(minute);
-  await f.allow(10);
-  assert.deepEqual(await f.instance().reserve(alice, 200), { allowed: false, retryAfter: 3540 });
+  for (let i = 0; i < 600; i++) {
+    if (i) f.advance(6000);
+    await f.allow(1);
+  }
+  assert.deepEqual(await f.instance().reserve(alice, 208), { allowed: false, retryAfter: 6 });
   await f.allow(1, bob);
-  f.advance(hour - minute);
+  f.advance(5999);
+  assert.deepEqual(await f.reserve(alice, 208), { allowed: false, retryAfter: 1 });
+  f.advance(1);
   await f.allow(1);
+  assert.equal(f.writes(), 602);
+});
+
+test('a replay after contention uses the new timestamp without losing either charge', async () => {
+  let clock = noon;
+  let saved;
+  const store = {
+    async update(change) {
+      const first = change(null);
+      assert.equal(first.state.attempts[0][0], noon);
+      clock += 1000;
+      const replay = change(snapshot(200, noon + 500));
+      saved = replay.state;
+      return replay.result;
+    },
+  };
+  const budget = createPoetryBudget({ store, now: () => clock });
+  assert.equal((await budget.reserve(bob, 208)).allowed, true);
+  assert.deepEqual(saved.attempts, [[noon + 500, alice], [noon + 1000, bob]]);
+  assert.equal(saved.reservedMicros, 400);
 });
 
 test('rolling day limit is shared and attempts expire without refunding the monthly amount', async () => {
   const f = fixture();
-  for (let i = 0; i < 10; i++) {
-    await f.allow(20, i.toString().repeat(32));
+  for (let i = 0; i < 25; i++) {
+    await f.allow(48, i.toString(16).padStart(32, '0'));
     f.advance(minute);
   }
-  assert.equal(f.state().attempts.length, 200);
-  assert.deepEqual(await f.reserve(bob, 200), { allowed: false, retryAfter: (day - 10 * minute) / 1000 });
-  f.advance(day - 10 * minute);
+  assert.equal(f.state().attempts.length, 1200);
+  assert.deepEqual(await f.reserve(bob, 200), { allowed: false, retryAfter: (day - 25 * minute) / 1000 });
+  f.advance(day - 25 * minute);
   await f.allow(1);
-  assert.equal(f.state().attempts.length, 181);
-  assert.equal(f.state().reservedMicros, 40_200);
+  assert.equal(f.state().attempts.length, 1153);
+  assert.equal(f.state().reservedMicros, 240_200);
 });
 
 test('bad snapshots cannot implicitly reset budgets, including across a month change', async () => {
@@ -123,7 +146,7 @@ test('bad snapshots cannot implicitly reset budgets, including across a month ch
     { ...snapshot(500), version: 2 }, { ...snapshot(500), attempts: [] },
     { ...snapshot(500), attempts: [[noon, 'address']] },
     { ...snapshot(500), attempts: [[noon, alice], [noon - 1, bob]] },
-    { ...snapshot(60_000), attempts: Array(201).fill([noon, bob]) },
+    { ...snapshot(250_000), attempts: Array(1201).fill([noon, bob]) },
   ]) {
     const store = { update: change => {
       const response = change(broken);

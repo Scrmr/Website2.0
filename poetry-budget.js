@@ -3,9 +3,11 @@
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const PER_MINUTE = 20;
-const PER_VISITOR_HOUR = 30;
-const PER_DAY = 200;
+// Six eight-line climbs per minute site-wide, with room for a sustained
+// ten choices per minute on one connection. Both games share the limits.
+const PER_MINUTE = 48;
+const PER_VISITOR_HOUR = 600;
+const PER_DAY = 1200;
 const MONTHLY_MICROS = 800_000;
 const ALERT_MICROS = 500_000;
 const visitorOK = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
@@ -78,13 +80,18 @@ export function createPoetryBudget({ store, now = Date.now }) {
       if (!visitorOK(visitorId) || !Number.isSafeInteger(inputBytes) ||
           inputBytes < 1 || inputBytes > 4096) return unavailable();
       try {
-        const at = now();
-        if (!Number.isSafeInteger(at) || at < 0) return unavailable();
         const charge = costMicros(inputBytes);
-        const result = await store.update(state => decide(state, at, visitorId, charge));
+        // A competing writer may have committed a newer timestamp. Recompute
+        // each rolling window against the clock for this particular read.
+        let at;
+        const result = await store.update(state => {
+          at = now();
+          if (!Number.isSafeInteger(at) || at < 0) return { state: null, result: unavailable() };
+          return decide(state, at, visitorId, charge);
+        });
         if (result?.allowed === false && Number.isSafeInteger(result.retryAfter) &&
             result.retryAfter > 0) return result;
-        if (result?.allowed !== true || result.reservedMicros !== charge ||
+        if (!Number.isSafeInteger(at) || result?.allowed !== true || result.reservedMicros !== charge ||
             !Number.isSafeInteger(result.monthlyMicros) ||
             result.monthlyMicros < charge || result.monthlyMicros > MONTHLY_MICROS) return unavailable();
         if (result.alert) console.warn('Poetry budget: monthly reservations reached USD 0.50');

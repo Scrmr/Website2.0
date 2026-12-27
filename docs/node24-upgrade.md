@@ -111,12 +111,20 @@ writing remains available even if the check fails.
    change running instances.
 
 Both games reserve against USD 0.80 per UTC calendar month with a server log
-warning at USD 0.50. The rolling limits are 20 attempts per minute and 200 per
-24 hours across the site, and 30 per hour per client IP. Only keyed hashes
+warning at USD 0.50. The rolling limits are 48 attempts per minute and 1,200 per
+24 hours across the site, and 600 per hour per public IP. Players on the same
+connection share the hourly allowance. A standard Sisyphus ascent uses eight
+requests. Carrying a line saves one, and trying new branches may use more.
+The monthly cap takes precedence over all three request limits. Only keyed hashes
 and timestamps are retained in the last 24 hours of attempts, pruned on
 the next reservation. The record excludes raw IPs, themes and poem text.
 Conditional writes serialize spending across instances and restarts. Missing
 or invalid records, timeouts and uncertain writes block paid generation.
+
+The existing v1 ledger now holds up to 1,200 attempts within 64 KiB.
+After it grows beyond 200 entries, roll back only to a build that supports
+the larger ledger. Older builds will pause generation. Preserve the record
+and its monthly total during rollback.
 
 The estimate uses standard `gpt-6-luna` short-context pricing at USD 0.10
 per million input tokens and USD 0.50 per million output tokens. It counts

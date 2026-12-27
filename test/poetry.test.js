@@ -86,12 +86,12 @@ test('both games share one rolling budget, with no reservation on invalid or exc
   for (let i = 0; i < 2; i++) {
     assert.equal(h.reservations[i].bytes, Buffer.byteLength(JSON.stringify(h.calls[i])));
   }
-  for (let i = 2; i < 20; i++) assert.equal((await h.send()).statusCode, 200);
+  for (let i = 2; i < 48; i++) assert.equal((await h.send()).statusCode, 200);
   const limited = await h.send();
   assert.equal(limited.statusCode, 429);
   assert.equal(limited.headers['Retry-After'], '45');
   assert.equal(limited.headers['Access-Control-Expose-Headers'], 'Retry-After');
-  assert.equal(h.calls.length, 20);
+  assert.equal(h.calls.length, 48);
   h.advance(45_000);
   assert.equal((await h.send()).statusCode, 200);
 });
