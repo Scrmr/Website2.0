@@ -1,3 +1,6 @@
+import { createHmac } from 'node:crypto';
+import { isIP } from 'node:net';
+
 const POEM_PROMPT =
   'Write an original four to eight line English poem for a word puzzle. ' +
   'Use one precise image, an unexpected turn and at least three words of four or more letters. ' +
@@ -51,29 +54,13 @@ function parsePhrases(text) {
   return { phrases };
 }
 
-function limit(value, fallback) {
-  if (value === undefined) return fallback;
-  const n = Number(value);
-  return Number.isSafeInteger(n) && n > 0 ? n : 0;
-}
-
-// Both games share these rolling limits. Each process starts with an empty history,
-// so restarts and additional instances mean this cannot guarantee an account spend cap.
-function createBudget(env) {
-  const perMinute = limit(env.POETRY_CALLS_PER_MINUTE, 20);
-  const perDay = limit(env.POETRY_CALLS_PER_DAY, 200);
-  const attempts = [];
-  return now => {
-    if (!perMinute || !perDay) return Infinity;
-    while (attempts.length && attempts[0] <= now - 86_400_000) attempts.shift();
-    if (attempts.length >= perDay) return attempts[0] + 86_400_000 - now;
-    if (attempts.length >= perMinute) {
-      const wait = attempts.at(-perMinute) + 60_000 - now;
-      if (wait > 0) return wait;
-    }
-    attempts.push(now);
-    return 0;
-  };
+// App Engine appends the client and forwarding rule. Ignore everything a
+// caller could have prepended. Invalid chains share one conservative limit.
+function address(req, appEngine) {
+  if (!appEngine) return req.socket?.remoteAddress || 'unknown';
+  const parts = String(req.headers?.['x-forwarded-for'] || '').split(',').slice(-2);
+  if (parts.length !== 2 || !parts.every(ip => isIP(ip.trim()))) return 'unknown';
+  return parts[0].trim().toLowerCase();
 }
 
 function fail(res, status, code, error) {
@@ -84,42 +71,55 @@ function providerFailure(res, err) {
   // Never log SDK messages, raw completions, request bodies or keys.
   const status = Number.isInteger(err?.status) ? err.status : 0;
   const timeout = err?.name === 'APIConnectionTimeoutError' || err?.name === 'TimeoutError';
-  const reason = ['insufficient_quota', 'invalid_api_key', 'model_not_found', 'rate_limit_exceeded']
+  const quota = ['insufficient_quota', 'organization_spend_limit_exceeded',
+    'project_spend_limit_exceeded', 'api_key_spend_limit_exceeded'].includes(err?.code);
+  const reason = quota ? 'quota' : ['invalid_api_key', 'model_not_found', 'rate_limit_exceeded']
     .includes(err?.code) ? err.code : timeout ? 'timeout' : 'provider_error';
   console.error('Poetry generation failed', { status, reason });
   if (timeout) return fail(res, 504, 'timeout', 'Generation timed out. Try again or play offline.');
-  const code = reason === 'insufficient_quota' ? 'quota' : 'unavailable';
+  const code = quota ? 'quota' : 'unavailable';
   return fail(res, 503, code, 'Live poetry is unavailable. Play offline or try later.');
 }
 
-export function createPoetryHandlers({ createClient, env = process.env, now = Date.now }) {
-  const reserve = createBudget(env);
-  const model = env.OPENAI_MODEL?.trim() || 'gpt-6-luna';
+export function createPoetryHandlers({ createClient, budget, env = process.env }) {
   const apiKey = env.OPENAI_API_KEY?.trim();
-  const enabled = !!apiKey && ['1', 'true'].includes(env.POETRY_ENABLED ?? '0');
+  const enabled = !!apiKey && env.POETRY_ENABLED === '1' && typeof budget?.reserve === 'function';
+  const hashKey = enabled && createHmac('sha256', apiKey).update('poetry/visitor/v1').digest();
   let client;
 
-  async function generate(res, prompt, context, parse, format) {
-    const wait = enabled ? reserve(now()) : Infinity;
-    if (!Number.isFinite(wait)) {
+  async function generate(req, res, prompt, context, parse, format) {
+    res.set('Cache-Control', 'no-store');
+    if (!enabled) {
       return fail(res, 503, 'offline', 'Live poetry is switched off. Play offline instead.');
     }
-    if (wait > 0) {
-      res.set('Retry-After', String(Math.ceil(wait / 1000)));
-      return fail(res, 429, 'limited', 'Live poetry has reached its limit. Play offline or try later.');
+    const payload = {
+      model: 'gpt-6-luna', service_tier: 'default', max_completion_tokens: 256,
+      reasoning_effort: 'none', store: false,
+      messages: [{ role: 'system', content: prompt }, { role: 'user', content: context }],
+      ...(format && { response_format: format }),
+    };
+    const bytes = Buffer.byteLength(JSON.stringify(payload));
+    if (bytes > 4096) {
+      return fail(res, 400, 'invalid_input', 'Please shorten the text and try again.');
     }
 
-    // A single user action makes at most one upstream call, including on 429 and 5xx.
+    // One committed reservation per attempt, even for timeouts and failures.
     const controller = new AbortController();
     const cancel = () => controller.abort();
     res.once('close', cancel);
     try {
+      const visitor = createHmac('sha256', hashKey).update(address(req, env.GAE_ENV)).digest('hex').slice(0, 32);
+      const decision = await budget.reserve(visitor, bytes);
+      if (controller.signal.aborted || res.destroyed) return;
+      if (decision?.allowed !== true) {
+        res.set('Retry-After', String(decision?.retryAfter || 60));
+        if (!decision || decision.unavailable) {
+          return fail(res, 503, 'unavailable', 'Live poetry is temporarily unavailable.');
+        }
+        return fail(res, 429, 'limited', 'Live poetry has reached its limit. Play offline or try later.');
+      }
       client ??= createClient({ apiKey, maxRetries: 0, timeout: 12_000 });
-      const completion = await client.chat.completions.create({
-        model, max_completion_tokens: 256, reasoning_effort: 'none', store: false,
-        messages: [{ role: 'system', content: prompt }, { role: 'user', content: context }],
-        ...(format && { response_format: format }),
-      }, { signal: controller.signal });
+      const completion = await client.chat.completions.create(payload, { signal: controller.signal });
       const choice = completion?.choices?.[0];
       const text = choice?.message?.content;
       const complete = !choice?.finish_reason || choice.finish_reason === 'stop';
@@ -142,7 +142,7 @@ export function createPoetryHandlers({ createClient, env = process.env, now = Da
     if (!theme || theme.length > 240) {
       return fail(res, 400, 'invalid_input', 'Enter a theme of up to 240 characters.');
     }
-    return generate(res, POEM_PROMPT, theme, parsePoem);
+    return generate(req, res, POEM_PROMPT, theme, parsePoem);
   }
 
   function phrases(req, res) {
@@ -152,7 +152,7 @@ export function createPoetryHandlers({ createClient, env = process.env, now = Da
         !Number.isInteger(lineNumber) || lineNumber < 1 || lineNumber > 8) {
       return fail(res, 400, 'invalid_input', 'Use up to seven previous lines of 200 characters each.');
     }
-    return generate(res, PHRASE_PROMPT, JSON.stringify({ poemSoFar, lineNumber }), parsePhrases, PHRASE_FORMAT);
+    return generate(req, res, PHRASE_PROMPT, JSON.stringify({ poemSoFar, lineNumber }), parsePhrases, PHRASE_FORMAT);
   }
 
   return { poem, phrases, enabled };

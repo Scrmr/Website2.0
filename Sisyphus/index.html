@@ -7,8 +7,9 @@
   <meta name="description" content="Compose eight lines of a poem while your Dark Self tries to predict your choices.">
   <title>Sisyphus — IgnasZ</title>
   <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <script defer src="game.js?v=2"></script>
+  <link rel="stylesheet" href="styles.css?v=3">
+  <script defer src="../poetry.js?v=3"></script>
+  <script defer src="game.js?v=3"></script>
 </head>
 <body>
   <header><a href="../" aria-label="IgnasZ home">IZ</a></header>
@@ -51,7 +52,7 @@
       </div>
 
       <div id="source" hidden>
-        <button id="mode" type="button">Use live AI</button>
+        <button id="mode" type="button" aria-describedby="notice">Use live AI</button>
         <span id="notice" role="status"></span>
       </div>
       <div id="finale" hidden>

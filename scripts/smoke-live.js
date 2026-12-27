@@ -5,6 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 const base = new URL(process.env.BASE_URL);
 assert.ok(['https:', 'http:'].includes(base.protocol));
 const expectedVersion = process.env.EXPECTED_VERSION;
+const live = process.env.RUN_AI === '1' || process.env.EXPECT_LIVE === '1';
+assert.ok(!(live && process.env.EXPECT_OFFLINE === '1'));
 const origin = 'https://ignasz.uk';
 async function request(path, body) {
   return fetch(new URL(path, base), {
@@ -22,6 +24,12 @@ for (let attempt = 0; attempt < 12; attempt++) {
     assert.equal(health.status, 'ok');
     assert.match(health.node, /^v24\./);
     if (expectedVersion) assert.equal(health.version, expectedVersion);
+    assert.equal(health.poetryBudget, 'shared-v1');
+    if (live || process.env.EXPECT_STORAGE === '1') {
+      assert.equal(health.poetryStorageReady, true, 'Shared poetry storage is unavailable');
+      console.log('Shared poetry storage ready');
+    }
+    if (live) assert.equal(health.livePoetry, true, 'Generation was not enabled');
     assert.equal(response.headers.get('access-control-allow-origin'), origin);
     console.log(`Health OK: ${health.node}, version ${health.version}`);
     healthy = true;
@@ -58,12 +66,10 @@ if (process.env.EXPECT_OFFLINE === '1') {
   }
   console.log('Collection-only mode confirmed on both routes');
 } else if (process.env.RUN_AI === '1') {
-  const [verse, lines] = await Promise.all([
-    request('/generate-poem', { input: 'A quiet sunrise over Scottish hills' }),
-    request('/api/generatePhrases', { poemSoFar: ['The morning gathers over hills'], lineNumber: 2 }),
-  ]);
-  const [first, second] = await Promise.all([verse.json(), lines.json()]);
-  console.log('Poem and phrase HTTP statuses:', verse.status, lines.status);
+  // The candidate gets at most two live checks. Stop immediately on failure.
+  const verse = await request('/generate-poem', { input: 'A quiet sunrise over Scottish hills' });
+  const first = await verse.json();
+  console.log('Poem HTTP status:', verse.status, verse.ok ? 'ok' : first.code);
   assert.equal(verse.status, 200, 'Live poem request failed');
   const { poem, encryptedWordIndices } = first;
   assert.ok(typeof poem === 'string' && poem.trim().length > 0);
@@ -72,6 +78,9 @@ if (process.env.EXPECT_OFFLINE === '1') {
   for (const index of encryptedWordIndices) {
     assert.ok(Number.isInteger(index) && index >= 0 && index < tokens.length);
   }
+  const lines = await request('/api/generatePhrases', { poemSoFar: ['The morning gathers over hills'], lineNumber: 2 });
+  const second = await lines.json();
+  console.log('Phrases HTTP status:', lines.status, lines.ok ? 'ok' : second.code);
   assert.equal(lines.status, 200, 'Live phrase request failed');
   assert.equal(second.phrases.length, 3);
   assert.ok(second.phrases.every(line => typeof line === 'string' && line.trim()));

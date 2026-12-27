@@ -126,8 +126,9 @@ input, .primary {
 }
 input { background: #101011; border: 1px solid #605344; font-size: 1rem; width: 100% }
 .primary { font-size: .9rem; font-weight: 600; flex: none }
-.primary:hover { background: #f4d59d }
-.primary:disabled { opacity: .65; cursor: progress }
+.primary:enabled:hover { background: #f4d59d }
+.primary:disabled { opacity: .65; cursor: default }
+#theme[aria-busy="true"] button { cursor: progress }
 .close {
   flex: none;
   width: 44px;
@@ -177,7 +178,11 @@ dialog p { margin-top: 14px }
 @media (max-width: 365px) {
   #themes { grid-template-columns: 1fr }
 }
-#theme { display: grid; gap: 12px; margin: 18px 0 4px }
+#live-writing { border-top: 1px solid var(--rule); padding: 18px 0 8px }
+#live-writing label { color: var(--paper); font: 1.15rem var(--serif) }
+#information { margin: 6px auto 0; font-size: .83rem; text-wrap: balance }
+#theme { display: grid; gap: 10px; margin: 14px 0 4px }
+#notice { font-size: .85rem; text-wrap: balance }
 
 @media (max-width: 800px) {
   main { display: block; padding: 14px 16px 40px; max-width: 600px }

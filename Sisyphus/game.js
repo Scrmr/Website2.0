@@ -42,6 +42,7 @@
   let book = Math.floor(Math.random() * stanzas.length);
   let history = [];
   let guess;
+  let liveAvailable = false;
   let live = false;
   let request;
   let attempts = 0;
@@ -107,9 +108,9 @@
     $('round-counter').textContent = complete() ? 'Poem complete' : 'Line ' + (round + 1) + ' of ' + length;
     restart.hidden = !round;
     restart.textContent = complete() ? 'Write another' : 'Start over';
-    $('source').hidden = complete() || !window.Poetry;
+    $('source').hidden = complete() || !liveAvailable;
     $('play').hidden = complete();
-    $('setting').hidden = round > 0 || !!window.Poetry;
+    $('setting').hidden = round > 0 || live;
     $('setting').textContent = book === 0 ? 'Try the station' : 'Try the mountain';
     $('finale').hidden = !complete();
     $('decision-graph').replaceChildren();
@@ -167,29 +168,34 @@
     live = false;
     stopRequest();
     display(stanzas[book][history.length]);
-    mode.hidden = attempts >= 2;
-    mode.textContent = message && attempts === 1 ? 'Retry live AI' : 'Use live AI';
-    notice.textContent = message || 'Live mode sends your poem to OpenAI for suggestions.';
+    $('setting').hidden = history.length > 0;
+    mode.hidden = !liveAvailable || attempts >= 2;
+    $('source').hidden = mode.hidden && !message;
+    mode.textContent = message ? 'Retry live AI' : 'Use live AI';
+    notice.textContent = [message, mode.hidden ? '' :
+      'Live AI sends your poem so far to OpenAI for each new set of lines.'].filter(Boolean).join(' ');
   }
 
   async function useLive() {
-    if (!window.Poetry || complete() || attempts >= 2 || request) return;
+    if (!liveAvailable || complete() || attempts >= 2 || request) return;
     attempts++;
     live = true;
+    $('setting').hidden = true;
     const controller = new AbortController();
     request = controller;
     mode.textContent = 'Use written lines';
-    notice.textContent = 'Waiting for three new lines…';
+    notice.textContent = 'OpenAI is writing three new lines…';
     display(null);
     try {
       const lines = await window.Poetry.phrases(poem(), controller.signal);
       if (request !== controller) return;
-      if (!Array.isArray(lines) || lines.length !== 3 || !lines.every(validLine)) throw new Error();
       display(lines);
-      notice.textContent = 'Live AI is on. Each new line is sent with the poem.';
+      notice.textContent = 'Live AI is on. OpenAI receives your poem for each new set of lines.';
     } catch (error) {
       if (request !== controller) return;
-      const reason = error?.code && error.message ? error.message : 'Live suggestions are unavailable.';
+      if (error.code === 'invalid_input') attempts = 2;
+      else if (!error.retryable) liveAvailable = false;
+      const reason = error.code ? error.message : 'Live suggestions are unavailable.';
       useBook(reason + ' You can keep playing with written lines.');
     } finally {
       if (request === controller) request = undefined;
@@ -286,4 +292,8 @@
   if (!complete() && guess === undefined) guess = predict();
   updateProgress();
   if (!complete()) useBook();
+  window.Poetry?.ready?.then(available => {
+    liveAvailable = available;
+    if (available && !complete()) useBook();
+  });
 })();

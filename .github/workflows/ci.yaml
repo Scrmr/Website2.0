@@ -6,7 +6,7 @@ on:
     # Static pages and the separate room and family services deploy independently.
     paths:
       - 'server.js'
-      - 'poetry-api.js'
+      - 'poetry-*.js'
       - 'game-of-life/server-rooms.js'
       - 'game-of-life/src/**'
       - 'package*.json'
@@ -18,6 +18,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      collection_only:
+        description: 'Deploy only the built-in collection, without a provider key'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +53,8 @@ jobs:
     timeout-minutes: 30
     env:
       VERSION_ID: node24-${{ github.run_id }}-${{ github.run_attempt }}
+      # Switch to live only after checking the separate project's spend limit.
+      POETRY_MODE: bootstrap
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -61,6 +68,24 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v3
       - name: Record current traffic for rollback
         run: gcloud app services describe default --format='json(split)' > "$RUNNER_TEMP/traffic-before.json"
+      - name: Set poetry mode for the candidate
+        id: poetry
+        env:
+          DISABLED: ${{ vars.POETRY_DISABLED == '1' || inputs.collection_only }}
+          KEY_PRESENT: ${{ secrets.POETRY_OPENAI_API_KEY != '' }}
+        run: |
+          enabled=0
+          bootstrap=0
+          if [[ "$DISABLED" != true ]]; then
+            case "$POETRY_MODE" in
+              bootstrap) bootstrap=$(( ($(date +%s) + 1200) * 1000 )) ;;
+              live) test "$KEY_PRESENT" = true || exit 1; enabled=1 ;;
+              offline) ;;
+              *) exit 1 ;;
+            esac
+          fi
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
       - name: Deploy candidate without shifting traffic
         id: candidate
         uses: google-github-actions/deploy-appengine@v3
@@ -68,20 +93,22 @@ jobs:
           deliverables: app.yaml
           version: ${{ env.VERSION_ID }}
           promote: false
-          # Collection-only deployment. Do not give this revision provider credentials.
           env_vars: |
-            POETRY_ENABLED=0
+            POETRY_ENABLED=${{ steps.poetry.outputs.enabled }}
+            POETRY_BOOTSTRAP_UNTIL=${{ steps.poetry.outputs.bootstrap }}
+            ${{ steps.poetry.outputs.enabled == '1' && format('OPENAI_API_KEY={0}', secrets.POETRY_OPENAI_API_KEY) || '' }}
       - name: Confirm cloud runtime
         run: |
           runtime=$(gcloud app versions describe "$VERSION_ID" --service default --format='value(runtime)')
           test "$runtime" = nodejs24
           echo "Confirmed runtime: $runtime"
-      - name: Check health, collection-only mode and multiplayer
+      - name: Verify poetry mode, shared storage and multiplayer before promotion
         env:
           BASE_URL: ${{ steps.candidate.outputs.version_url }}
           EXPECTED_VERSION: ${{ env.VERSION_ID }}
-          RUN_AI: '0'
-          EXPECT_OFFLINE: '1'
+          RUN_AI: ${{ steps.poetry.outputs.enabled }}
+          EXPECT_OFFLINE: ${{ steps.poetry.outputs.enabled == '1' && '0' || '1' }}
+          EXPECT_STORAGE: ${{ steps.poetry.outputs.bootstrap != '0' && '1' || '0' }}
         run: node scripts/smoke-live.js
       - name: Check traffic has not changed concurrently
         run: |
@@ -100,7 +127,8 @@ jobs:
           BASE_URL: https://poemgenerator-492211.appspot.com
           EXPECTED_VERSION: ${{ env.VERSION_ID }}
           RUN_AI: '0'
-          EXPECT_OFFLINE: '1'
+          EXPECT_LIVE: ${{ steps.poetry.outputs.enabled }}
+          EXPECT_OFFLINE: ${{ steps.poetry.outputs.enabled == '1' && '0' || '1' }}
         run: node scripts/smoke-live.js
       - name: Restore previous traffic if promotion or production checks fail
         if: failure() && steps.promote.outcome != 'skipped'
