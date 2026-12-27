@@ -73,7 +73,9 @@ empty/oversized values. Root health now includes the Node version and
    the rollout.
 
 PRs, collection-only deployments and post-promotion checks make no paid
-requests. A live candidate makes at most two, one per game. Verify a
+requests. Activation and explicit `test_live` checks make at most two,
+one per game. Other live releases check mode, storage and multiplayer
+without paying for new text. Verify a
 collection-only candidate with the following command.
 
 ```bash
@@ -87,18 +89,18 @@ The status check is free. Only reveal the opt-in controls if the service
 reports `livePoetry: true` and `poetryBudget: "shared-v1"`. Built-in
 writing remains available even if the check fails.
 
-1. Start with `POETRY_MODE: bootstrap` in the default service workflow.
-   This keyless release has a 20-minute window to create the private
+1. The one-time keyless deployment in PR #10 had a 20-minute window to create the private
    `poetry/budget-v1.json` object in the default App Engine bucket. It
-   conditionally creates and overwrites the empty record and verifies the
-   result. An existing balance is preserved. Keep this object private and
-   outside deletion policies. After commissioning use only live or offline.
+   conditionally created and overwrote the empty record and verified the
+   result. Keep this object private and outside deletion policies. Live
+   deployments cannot initialize it. If lost, recover the previous balance
+   before activating paid generation again.
 2. Create a separate OpenAI project, enforce a USD 1 monthly limit and add
    a USD 0.50 spend notification. Verify the project's model access, the
    account's recharge setting and the [standard prices](https://developers.openai.com/api/docs/pricing).
    Store a project key with Chat Completions write access in the Actions
    secret `POETRY_OPENAI_API_KEY`. Never put credentials in source or Pages.
-3. Set `POETRY_MODE: live` in a reviewed change and deploy. The candidate
+3. Set `POETRY_MODE: live` in a reviewed change and deploy. The activation candidate
    must open the existing record, reserve budget and return valid results
    on both routes. Post-promotion checks validate the version and mode
    without additional usage.
