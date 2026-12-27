@@ -50,7 +50,31 @@ function shuffle(items, random) {
   return result;
 }
 
-export function makeGame(seed = Math.floor(Math.random() * 0x100000000)) {
+// Preserve the seed's original geography. Leave one approach to a capital
+// open until after both central provinces have been divided.
+const schedule = [0, 1, 2, 3, 5, 7, 6, 4];
+
+function placeLandmarks(tiles, order, random) {
+  function pair(region, eligible, feature) {
+    const choices = layout.flatMap((t, i) =>
+      t.side === 0 && t.region === region && eligible(tiles[i], i) ? [i] : []);
+    const i = choices[Math.floor(random() * choices.length)];
+    const { q, r } = layout[i];
+    for (const j of [i, lookup.get(coordinateKey(1 - q, -r))]) {
+      tiles[j][feature] = true;
+      tiles[j].terrain = 'plain';
+    }
+  }
+  // Each house has the same opportunities. Ports occupy empty coastal
+  // hexes only. Each of these three regions has at least three coast hexes.
+  for (const region of [order[2], 'D']) pair(region, t => t.town, 'city');
+  for (const region of ['A', 'B', 'C']) {
+    pair(region, (t, i) => !t.town && neighbors[i].length < 6, 'port');
+  }
+}
+
+export function makeGame(seed = Math.floor(Math.random() * 0x100000000), version = 2) {
+  if (version !== 1 && version !== 2) throw new Error('Unknown kingdom rules.');
   const random = seededRandom(seed);
   const order = ["A", ...shuffle(["B", "C"], random), "D"];
   const leftFirst = random() < 0.5 ? 0 : 1;
@@ -79,7 +103,13 @@ export function makeGame(seed = Math.floor(Math.random() * 0x100000000)) {
       owner: capital
     };
   });
-  return { seed, tiles, round: 0, phase: "split", cut: null, history: [] };
+  const game = { seed, tiles, round: 0, phase: "split", cut: null, history: [] };
+  if (version === 2) {
+    game.version = 2;
+    for (const tile of tiles) tile.province = schedule.indexOf(tile.province);
+    placeLandmarks(tiles, order, random);
+  }
+  return game;
 }
 
 export function activePlayer(game) {
@@ -87,12 +117,16 @@ export function activePlayer(game) {
   return game.phase === "choose" ? 1 - game.round % 2 : game.round % 2;
 }
 
-function reachable(start, allowed) {
+function reachable(start, allowed, tiles, parents) {
   const visited = new Set([start]);
   const queue = [start];
   for (let cursor = 0; cursor < queue.length; cursor++) {
-    for (const neighbor of neighbors[queue[cursor]]) {
+    const current = queue[cursor];
+    // Only supply routes can cross water. A border must always be contiguous on land.
+    const edges = tiles?.[current].port ? portEdges(tiles, current) : neighbors[current];
+    for (const neighbor of edges) {
       if (!visited.has(neighbor) && allowed(neighbor)) {
+        if (parents) parents.set(ids[neighbor], ids[current]);
         visited.add(neighbor);
         queue.push(neighbor);
       }
@@ -101,16 +135,26 @@ function reachable(start, allowed) {
   return visited;
 }
 
-export function connectedTiles(game, player) {
-  if (player !== 0 && player !== 1) return [];
-  return Array.from(reachable(capitals[player], index => game.tiles[index].owner === player), index => ids[index]);
+function portEdges(tiles, current) {
+  const edges = neighbors[current].slice();
+  for (let i = 0; i < tiles.length; i++) {
+    if (tiles[i].port && i !== current && !edges.includes(i)) edges.push(i);
+  }
+  return edges;
 }
+
+export function connectedTiles(game, player, parents) {
+  if (player !== 0 && player !== 1) return [];
+  return Array.from(reachable(capitals[player], index => game.tiles[index].owner === player, game.tiles, parents), index => ids[index]);
+}
+
+export const pointsFor = tile => tile.city ? 2 : tile.town ? 1 : 0;
 
 export function scores(game) {
   return [0, 1].map(player => {
-    const connected = reachable(capitals[player], index => game.tiles[index].owner === player);
+    const connected = reachable(capitals[player], index => game.tiles[index].owner === player, game.tiles);
     let score = 0;
-    for (const index of connected) if (game.tiles[index].town) score++;
+    for (const index of connected) score += pointsFor(game.tiles[index]);
     return score;
   });
 }
@@ -179,7 +223,7 @@ function distances(tiles, player) {
   distance[queue[0]] = 0;
   for (let cursor = 0; cursor < queue.length; cursor++) {
     const current = queue[cursor];
-    for (const neighbor of neighbors[current]) {
+    for (const neighbor of tiles[current].port ? portEdges(tiles, current) : neighbors[current]) {
       const owner = tiles[neighbor].owner;
       if (owner === 1 - player) continue;
       const cost = distance[current] + Number(owner === null);
@@ -201,9 +245,9 @@ function evaluate(game, player) {
       const steps = distance[side][index];
       if (!Number.isFinite(steps)) continue;
       if (tile.owner === side) {
-        totals[side] += steps === 0 ? 12 : 6 / (1 + steps);
+        totals[side] += pointsFor(tile) * (steps === 0 ? 12 : 6 / (1 + steps));
       } else if (tile.owner === null) {
-        totals[side] += 3 / (1 + steps);
+        totals[side] += pointsFor(tile) * 3 / (1 + steps);
       }
     }
   }

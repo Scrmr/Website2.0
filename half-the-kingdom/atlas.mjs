@@ -1,4 +1,4 @@
-import { connectedTiles } from './game.mjs';
+import { connectedTiles } from './game.mjs?v=2';
 
 const HEX_RADIUS = 34;
 const ROOT_THREE = Math.sqrt(3);
@@ -102,6 +102,29 @@ function art(id) {
       <path d="m2.7 4.3 5.9 2.1v5.4l-6-1.9Z" fill="#f1dfb4"/><path d="m8.6 6.4 6.1-2.7v5.5l-6.1 2.6Z" fill="#c0a980"/><path d="m1.3 4.4 4.7-5.7 5.8 2.2-3.3 5.7Z" fill="#b97d51"/><path d="m8.5 6.6 3.3-5.7 4.7 3.1-2 .8-2.3-2.2Z" fill="#986548"/></g>
       <path d="M.8-1.3v-1.4q.6-1.2 1.2 0v1.8Zm4.3-1v-1q.6-1.4 1.3-.1v.7ZM-12.2 7.7V5.9m2.1 2.9V7m13.9.4v1.8m6.6-1.1 1.1-.6v1.4l-1.1.5Z" fill="#625640" stroke-width=".7"/><path d="M-17 12.2q4 1.3 8.3 1.5m3.3.8 5.4-.2m10.5-1.9 5.1-1.5" fill="none" stroke-width=".65"/>
     </g>
+    <g id="${id}-city" stroke="#624924" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cy="10" rx="21" ry="5" fill="#a18755" opacity=".45" stroke="none"/>
+      <path d="M-15 9V-6L0-12 15-6V9Z" fill="#f4dda3"/>
+      <path d="M0-12 15-6V9H0Z" fill="#bc9357"/>
+      <path d="M-18-4-13-13-8-5 0-17 8-5 13-13 18-4 0 2Z" fill="#b97523"/>
+      <path d="M-6 5V-12H6V5Z" fill="#fae5a1"/><path d="M2-13 6-12V5H2Z" fill="#cc994d"/>
+      <path d="M-8-11Q-8-17-2-20L0-24 2-20Q8-17 8-11L1-9Z" fill="#f4bf45" stroke-width="1.4"/>
+      <path d="M0-22Q5-17 3-10L8-11Q8-16 0-22" fill="#b97321" stroke="none"/>
+      <path d="M-4-13Q-4-16-2-17" stroke="#fff6b9" stroke-width="1.7" fill="none"/>
+      <path d="M-2-3V-6Q0-10 2-6V-3ZM-12-1V-4M12-1V-4" stroke-width="1.5" fill="#654522"/>
+      <path d="M-20-2-15 1-10-1V3L-4 5V1H4V5L10 3V-1L15 1 20-2V9L3 14H-3L-20 9Z" fill="#efd08d" stroke-width="1.35"/>
+      <path d="M4 5 10 3V-1L15 1 20-2V9L4 14Z" fill="#b6874e"/>
+      <path d="M-3 14V9Q0 4 3 9V14ZM-15 4V7M-10 6V8M10 6V8M15 4V7" fill="#704a28" stroke-width="1.35"/>
+    </g>
+    <g id="${id}-port" stroke="#254d5a" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-19 8Q-14 12-9 8T1 8T11 8T21 8L15 14H-12Z" fill="#87b1ad" stroke="none"/>
+      <path d="M-2 5V-20L9-17-2-14" stroke-width="1.5" fill="#b85934"/>
+      <path d="M-5-14-18 2-5 0ZM0-13Q12-10 16 0Q8-2 0 2Q4-5 0-13Z" fill="#fff6d9" stroke-width="1.5"/>
+      <path d="M4-10Q8-6 8-2L14-1Q10-7 4-10ZM-7-9-14 0-7-1Z" fill="#b3c9c2" stroke="none"/>
+      <path d="M-20 3Q-1 7 19 2L12 10H-13Z" fill="#376174" stroke-width="1.3"/>
+      <path d="M-13 6Q-3 8 11 6" stroke="#eec478" fill="none"/>
+      <path d="M-21 11Q-17 14-11 11T-1 11T9 11T19 11M-13 15Q-10 16-7 15M1 15Q5 17 9 15" fill="none" stroke-width="1.45"/>
+    </g>
     <g id="${id}-castle" stroke="#624f3a" stroke-linecap="round" stroke-linejoin="round">
       <path d="M-22 12q5-6.7 18.9-6.2t23.8 2.8q1 4.8-14.5 8.8-16.5.8-28.2-5.4Z" fill="#a29872" opacity=".55" stroke="none"/>
       <g stroke-width="1"><path d="M-6-10.3 2.2-13l6.2 3v15L2.2 8.4-6 5.5Z" fill="#f4e0b4"/><path d="M2.2-13 8.4-10v15L2.2 8.4Z" fill="#bbac85"/><path d="m-7.8-10.9 9.5-11.5 8.9 12.2-8.5 2.5Z" fill="currentColor"/><path d="m1.7-22.4 8.9 12.2L2-7.7Z" fill="#3d4a3f" opacity=".35" stroke="none"/>
@@ -141,9 +164,9 @@ function hash(tile, seed) {
 function tileInfo(cell, partition, game) {
   const { tile } = cell;
   if (tile.capital === 0 || tile.capital === 1) return tile.capital === 0 ? 'Alder capital' : 'Ember capital';
-  const feature = tile.town ? 'town' : ({ forest: 'forest', hill: 'hills', plain: 'meadow' }[tile.terrain] || 'meadow');
+  const feature = tile.city ? 'city, 2 points' : tile.port ? 'port' : tile.town ? 'town' : ({ forest: 'forest', hill: 'hills', plain: 'meadow' }[tile.terrain] || 'meadow');
   const status = tile.owner === 0 ? 'held by Alder' : tile.owner === 1 ? 'held by Ember' : 'unclaimed';
-  const scoring = tile.owner !== null && tile.town ? cell.connected ? ', scoring' : ', isolated' : '';
+  const scoring = tile.owner === null ? '' : tile.port ? cell.connected ? ', supplied' : ', isolated' : tile.town ? cell.connected ? ', scoring' : ', isolated' : '';
   const active = tile.province === game.round && game.phase !== 'finished' ? ', active province' : '';
   const half = partition === null ? '' : ', parcel ' + (partition === 0 ? 'one' : 'two');
   return 'Province ' + (tile.province + 1) + ', hex ' + (cell.provinceIndex + 1) + ', ' + feature + ', ' + status + scoring + active + half;
@@ -167,9 +190,9 @@ function entry(instance, cell, game, selection, partitioning, opts) {
   const texture = part === 0 ? 'hatch' : part === 1 ? 'dots' : null;
   // A name and distinct heraldic charge mark each capital, even when colours appear alike.
   const sign = capital ? `<g transform="translate(0 19)"><path d="m-16-4 3.6 3-3.1 3 6.2-.5h19.1l5.2.5-2.8-3 3.2-3.1-5.1.5H-11Z" fill="${tile.capital === 0 ? '#37695e' : '#9b5e42'}" stroke="#675b40" stroke-width=".55"/><text text-anchor="middle" dominant-baseline="middle" x="0" y="-.45" font-family="Georgia,serif" fill="#ffedbd" font-size="5.7" letter-spacing=".65" font-weight="bold">${tile.capital === 0 ? 'ALDER' : 'EMBER'}</text></g>` : '';
-  const symbol = capital ? 'castle' : tile.town ? 'town' : tile.terrain === 'forest' ? 'woods' : tile.terrain === 'hill' ? 'mountains' : 'grass';
-  const mirrored = !capital && !tile.town && ((rand >>> 6) & 1);
-  const artSize = capital ? 1.04 : tile.town ? 1.01 : tile.terrain === 'plain' ? .97 : [.89, .98, 1.04, .93][(rand >>> 3) % 4];
+  const symbol = capital ? 'castle' : tile.city ? 'city' : tile.port ? 'port' : tile.town ? 'town' : tile.terrain === 'forest' ? 'woods' : tile.terrain === 'hill' ? 'mountains' : 'grass';
+  const mirrored = !capital && !tile.town && !tile.port && ((rand >>> 6) & 1);
+  const artSize = capital ? 1.04 : tile.port ? 1 : tile.town ? 1.01 : tile.terrain === 'plain' ? .97 : [.89, .98, 1.04, .93][(rand >>> 3) % 4];
   const badge = part !== null ? `<g transform="translate(0 21.2)" pointer-events="none"><rect x="-6.4" y="-4.5" width="12.8" height="8.1" rx="2.2" fill="${part === 0 ? '#45665a' : '#896635'}"/><text dominant-baseline="middle" y="-.4" text-anchor="middle" fill="#fff2ce" font-size="7.3" font-family="Georgia,serif" font-weight="bold">${part === 0 ? 'I' : 'II'}</text></g>` : '';
   const houseInk = tile.owner === 0 ? '#37695e' : '#9b5e42';
   const ownerMark = !capital && tile.owner !== null && tile.owner !== undefined ? `<g transform="translate(0 21)" fill="${cell.connected ? houseInk : 'none'}" stroke="${houseInk}" stroke-width=".85">${tile.owner === 0 ? '<path d="m-3.6-2.6 3.6 1.8 3.6-1.8V0L0 2-3.6 0Z"/>' : '<path d="m0-3.4 3 3.4-3 3.4L-3 0Z"/>'}</g>` : '';
@@ -183,6 +206,86 @@ function entry(instance, cell, game, selection, partitioning, opts) {
   </g>`;
 }
 
+// Follow the outside of the island rather than drawing sea routes across land.
+// Each coastline edge contributes a waypoint one short step out to sea.
+function seaLane(cells) {
+  const coast = new Map();
+  for (const { a, b } of featureEdges(cells)) coast.set(a.join(), b);
+  const ring = [];
+  let start = coast.keys().next().value;
+  while (coast.has(start)) {
+    const a = start.split(',').map(Number), b = coast.get(start);
+    ring.push(point((a[0]+b[0])/2 + (b[1]-a[1])*.48, (a[1]+b[1])/2 - (b[0]-a[0])*.48));
+    coast.delete(start);
+    start = b.join();
+  }
+  const distance = (p,q) => Math.hypot(p[0]-q[0], p[1]-q[1]);
+  function dock(p) {
+    return ring.reduce((best, v, i) => {
+      const cost = w => distance(p,w) - .25 * Math.abs(w[1]);
+      return cost(v) < cost(ring[best]) ? i : best;
+    }, 0);
+  }
+  return (a, b) => {
+    const first = dock(a), last = dock(b);
+    const n = ring.length;
+    const dir = (last - first + n) % n < n / 2 ? 1 : -1;
+    const points = [ring[first]];
+    for (let i = first; i !== last;) {
+      i = (i + dir + n) % n;
+      points.push(ring[i]);
+    }
+    const path = ['M' + a];
+    points.forEach((p, i) => {
+      const next = points[i+1] || b;
+      path.push('Q' + p + ' ' + point((p[0]+next[0])/2, (p[1]+next[1])/2));
+    });
+    return path.join(' ') + ' L' + b;
+  };
+}
+
+function routes(uid, cells, changes, elapsed, preview) {
+  if (!changes?.some(c => c.gains.length)) return '';
+  const byId = new Map(cells.map(c => [c.tile.id, c.position]));
+  const lane = seaLane(cells);
+  const ink = ['#125346', '#933f26'];
+  let lines = '', rewards = '';
+  for (const { player, steps, gains } of changes) {
+    const time = new Map();
+    for (const { from, to, sea } of steps) {
+      const a = byId.get(from), b = byId.get(to);
+      const d = sea ? lane(a,b) : 'M' + a + ' L' + b;
+      const delay = time.get(from) || 0;
+      const duration = sea ? 510 : 115;
+      time.set(to, delay + duration);
+      lines += `<g class="htk-link" style="--start:${delay-elapsed}ms;--duration:${duration}ms;color:${ink[player]}">
+        <path d="${d}" pathLength="1" stroke="currentColor" stroke-width="${sea ? 5 : 4}"/>
+        <path d="${d}" pathLength="1" stroke="#fff2ac" stroke-width="2"/>
+        ${sea ? `<path class="htk-wake" stroke="currentColor" stroke-width="2.6" stroke-dasharray="1 7" d="${d}"/>` : ''}
+      </g>`;
+    }
+    for (const gain of gains) {
+      const [x,y] = byId.get(gain.id);
+      const delay = time.get(gain.id) || 0;
+      rewards += `<g class="htk-reward" transform="translate(${number(x)} ${number(y)})" style="--start:${delay-elapsed}ms;color:${ink[player]}">
+        <circle class="htk-ripple" r="23" stroke="#fff9bc" stroke-width="4"/>
+        <circle r="22" stroke="currentColor" stroke-width="3" opacity=".75"/>
+        <circle r="22" stroke="#ffe49a" stroke-width="1.6"/>
+        ${gain.points ? `<g transform="translate(15 -14)"><circle r="10.3" fill="currentColor" stroke="#ffe4a3" stroke-width="1.5"/>
+          <text text-anchor="middle" y="4" fill="#fff7dc" font-family="Georgia,serif" font-weight="bold" font-size="12">+${gain.points}</text></g>` : ''}
+      </g>`;
+    }
+  }
+  // Keep the map engravings clear as the trail passes through a settlement.
+  const gaps = cells.filter(({tile}) => tile.town || tile.port || tile.capital !== null)
+    .map(({position: [x,y]}) => `<circle cx="${number(x)}" cy="${number(y)}" r="17" fill="black"/>`).join('');
+  return `<g class="htk-routes${preview ? ' is-preview' : ''}" fill="none" pointer-events="none" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+    <mask id="${uid}-trails" maskUnits="userSpaceOnUse" x="-400" y="-200" width="800" height="400">
+      <rect x="-400" y="-200" width="800" height="400" fill="white"/>${gaps}
+    </mask>
+    <g mask="url(#${uid}-trails)">${lines}</g>${rewards}</g>`;
+}
+
 /**
  * Render a pointy-topped axial map. Pointer, Enter and Space activation pass through the
  * engine's original id type. The component also restores keyboard focus after redraws.
@@ -194,6 +297,7 @@ export function renderAtlas(element, game, options = {}) {
     uid = 'htkmap-' + ++instanceNumber;
     instances.set(element, uid);
   }
+  for (const use of options.legend || []) use.setAttribute('href', '#' + uid + '-' + use.dataset.symbol);
   const focused = element.contains(document.activeElement) && document.activeElement?.dataset?.atlasIndex;
   const selection = new Set(game.phase === 'choose' ? game.cut || [] : options.selection || []);
   const partitioning = game.phase === 'choose' || (game.phase === 'split' && selection.size > 0);
@@ -243,6 +347,7 @@ export function renderAtlas(element, game, options = {}) {
       ${selected.length && selected.length < active.length ? `<path d="${perimeter(selected)}" stroke="#50665a" stroke-width="2" stroke-dasharray="3.2 2.2"/>` : ''}
       ${picked.length ? `<path d="${perimeter(picked)}" stroke="#ffedb2" stroke-width="4.9"/><path d="${perimeter(picked)}" stroke="#393f31" stroke-width="2.6"/>` : ''}
     </g>
+    ${routes(uid, cells, options.changes, options.elapsed ?? 0, options.preview)}
     ${frame(x, y, w, h)}
   </svg>`;
   const actions = [...element.querySelectorAll('.htk-action')];

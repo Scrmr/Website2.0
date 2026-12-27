@@ -45,3 +45,32 @@
 @media (forced-colors: active) {
   .htk-atlas > svg { forced-color-adjust: none; }
 }
+
+/* Illustrations remain legible at the ends of the ink trail. */
+.htk-link { opacity:.84 }
+.htk-link .htk-wake { opacity:.95 }
+.htk-ripple { opacity:0 }
+.htk-routes.is-preview .htk-link { opacity:.68 }
+@media (prefers-reduced-motion:no-preference) {
+  .htk-routes:not(.is-preview) .htk-link path:not(.htk-wake) {
+    stroke-dasharray:1;
+    animation:trace-route var(--duration) linear var(--start) both;
+  }
+  .htk-routes:not(.is-preview) .htk-link .htk-wake {
+    animation:reveal-route .18s ease calc(var(--start) + var(--duration)) both;
+  }
+  .htk-routes:not(.is-preview) .htk-reward {
+    animation:reveal-route .22s ease-out var(--start) both;
+  }
+  .htk-routes:not(.is-preview) .htk-ripple {
+    transform-origin:center;
+    transform-box:fill-box;
+    animation:arrival .72s ease-out var(--start) both;
+  }
+}
+@keyframes trace-route { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+@keyframes reveal-route { from { opacity:0 } to { opacity:1 } }
+@keyframes arrival {
+  from { opacity:.95; transform:scale(.5) }
+  to { opacity:0; transform:scale(1.55) }
+}

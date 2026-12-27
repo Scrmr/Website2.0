@@ -1,4 +1,4 @@
-import { activePlayer, applyMove, makeGame } from './game.mjs';
+import { activePlayer, applyMove, makeGame } from './game.mjs?v=2';
 
 const MAX_ROUNDS = 8;
 const MAX_PAYLOAD = 200;
@@ -44,9 +44,13 @@ function provinceIds(game) {
 // A province record is the ordered indices of Parcel I followed by a or b for
 // the parcel taken. Only the last record may end before the choice has been made.
 export function encodeTurn(game) {
+  // Games already in progress before cities and ports have no version field.
+  // The same seed must always replay with the original province order.
+  const version = game.version ?? 1;
+  if (version !== 1 && version !== 2) throw invalidLink();
   const seed = writeSeed(game.seed);
   if (!Array.isArray(game.history) || game.history.length > MAX_ROUNDS) throw invalidLink();
-  let replay = makeGame(game.seed);
+  let replay = makeGame(game.seed, version);
   const records = [];
   function writeCut(cut) {
     if (!Array.isArray(cut) || cut.length < 1 || cut.length > 4) throw invalidLink();
@@ -61,7 +65,7 @@ export function encodeTurn(game) {
   }
   if (game.phase === 'choose') records.push(writeCut(game.cut));
   if (game.round !== replay.round || game.phase !== replay.phase) throw invalidLink();
-  const body = '1.' + seed + '.' + records.join('-');
+  const body = version + '.' + seed + '.' + records.join('-');
   return body + '.' + checksum(body);
 }
 
@@ -69,10 +73,10 @@ export function decodeTurn(payload) {
   try {
     if (typeof payload !== 'string' || !payload.length || payload.length > MAX_PAYLOAD) throw invalidLink();
     const parts = payload.split('.');
-    if (parts.length !== 4 || parts[0] !== '1' || checksum(parts.slice(0, 3).join('.')) !== parts[3]) throw invalidLink();
+    if (parts.length !== 4 || !['1', '2'].includes(parts[0]) || checksum(parts.slice(0, 3).join('.')) !== parts[3]) throw invalidLink();
     const records = parts[2] ? parts[2].split('-') : [];
     if (records.length > MAX_ROUNDS) throw invalidLink();
-    let game = makeGame(readSeed(parts[1]));
+    let game = makeGame(readSeed(parts[1]), Number(parts[0]));
     for (const [index, record] of records.entries()) {
       const match = /^([0-4]{1,4})([ab]?)$/.exec(record);
       if (!match || (!match[2] && index !== records.length - 1)) throw invalidLink();

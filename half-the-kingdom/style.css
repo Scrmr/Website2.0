@@ -770,7 +770,7 @@ h1,h2,h3,p {
   border:1px solid #c6baa0;
 }
 
-.parcel-btn[aria-pressed=true] {
+.parcel-btn[aria-pressed=true],.parcel-btn[aria-pressed=true]:hover:enabled {
   color:#fff6de;
   background:#665632;
   border-color:#54482b;
@@ -1240,4 +1240,86 @@ h1,h2,h3,p {
 
 .key-next {
   background:repeating-linear-gradient(45deg,#53786e 0px,#53786e 2px,#f6f2e8 2px,#f6f2e8 3px);
+}
+
+/* The record sits against the map, so a new turn never dismisses a payoff. */
+.dispatch {
+  display:flex;
+  align-items:center;
+  gap:16px;
+  padding:8px 1px;
+  min-height:48px;
+  border-bottom:1px solid var(--line);
+}
+.dispatch .eyebrow {
+  flex:none;
+  color:#725732;
+  font-size:.66rem;
+  letter-spacing:.1em;
+}
+#dispatch-lines {
+  flex:1;
+  color:#504c40;
+  font:normal .93rem/1.35 var(--serif);
+}
+#dispatch-lines div {
+  display:flex;
+  align-items:baseline;
+  gap:.6rem;
+}
+#dispatch-lines b {
+  min-width:4.25rem;
+  font:600 .82rem var(--sans);
+  white-space:nowrap;
+}
+#dispatch-lines .east { color:var(--ember) }
+#dispatch-lines .west { color:var(--alder) }
+#replay {
+  background:none;
+  border:none;
+  color:var(--deep);
+  font-size:.8rem;
+  display:flex;
+  gap:5px;
+  align-items:center;
+  min-height:34px;
+}
+#replay:hover { text-decoration:underline }
+#replay svg { width:16px; height:16px }
+.legend { gap:6px 18px; padding-block:9px }
+.legend span { gap:4px }
+.legend svg { width:24px; height:24px; stroke:none; color:var(--alder) }
+.legend .legend-long { display:none }
+@media(min-width:1180px) {
+  .legend .legend-long { display:inline }
+}
+@media(max-width:1000px) {
+  .legend { gap:6px 12px }
+  .dispatch { gap:9px }
+  #dispatch-lines { font-size:.86rem }
+  #replay span { display:none }
+}
+@media(max-width:600px) {
+  .dispatch { padding-block:5px; min-height:42px; gap:6px }
+  .dispatch .eyebrow { max-width:54px; line-height:1.35; font-size:.62rem }
+  #dispatch-lines div { gap:4px }
+  #dispatch-lines b { min-width:3.9rem; font-size:.75rem }
+  #replay { padding:6px 8px }
+  .legend { justify-content:space-between; font-size:.69rem; gap:4px 6px; padding-block:6px }
+  .legend span { gap:2px }
+  .legend svg { width:19px; height:20px }
+  .key-hex { width:12px; height:11px }
+  .score-delta { font-size:.7rem; margin-right:3px; white-space:nowrap }
+  .house-score { display:flex; align-items:center; white-space:nowrap }
+  .status-line,.draft-meter,.pick-buttons { margin-top:9px }
+  .turn-content h2 { margin-block:8px }
+  .turn-content p:not(.pitch) { font-size:.9rem; line-height:1.4 }
+}
+@media(max-width:380px) {
+  .legend { justify-content:flex-start; gap:4px 10px }
+  .house-copy small { font-size:.63rem }
+  .house-score { font-size:1.15rem }
+  .house { gap:4px }
+  .score-delta { font-size:.63rem }
+  .house-copy strong { font-size:.84rem }
 }
