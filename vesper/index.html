@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071121">
+  <meta name="description" content="Plant a pattern of cells and guide the travellers home. Play Vesper in your browser.">
+  <title>Vesper — IgnasZ</title>
+  <link rel="icon" href="../images/vesper.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./vesper.css?v=7">
+  <script defer src="./player.js?v=7"></script>
+</head>
+<body>
+  <header>
+    <a href="../" aria-label="Home — ignasz.uk">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m8-8-8 8 8 8"/></svg>Home
+    </a>
+    <button id="full" aria-label="Full screen" title="Full screen" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+        <path d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/>
+      </svg>
+    </button>
+  </header>
+  <main>
+    <div id="stage">
+      <canvas id="game" width="390" height="844" tabindex="0" aria-label="Vesper, a Game of Life. Touch or click to play. Pinch or use the mouse wheel to zoom."></canvas>
+      <div id="loading" role="status">
+        <img alt="" src="../images/vesper.svg" width="100" height="100">
+        <h1>Vesper</h1>
+        <progress value="0" max="1" aria-label="Loading Vesper"></progress>
+        <noscript>Enable JavaScript to play Vesper.</noscript>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
