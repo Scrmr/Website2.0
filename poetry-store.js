@@ -3,7 +3,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 const TOKEN_URL = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
 const OBJECT = 'poetry/budget-v1.json';
 const MIN_WRITE_GAP = 1100;
-const MAX_BYTES = 16_384; // At most 200 rolling records, each ~50 bytes.
+const MAX_BYTES = 16_384;
+const MAX_LEDGER_BYTES = 65_536; // 1,200 timestamp/hash pairs plus the envelope.
 const generationOK = value => typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value);
 const isState = value => !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -17,10 +18,10 @@ class PoetryStoreError extends Error {
   }
 }
 
-async function json(response, operation) {
+async function json(response, operation, limit = MAX_BYTES) {
   try {
     const text = await response.text();
-    if (Buffer.byteLength(text) <= MAX_BYTES) return JSON.parse(text);
+    if (Buffer.byteLength(text) <= limit) return JSON.parse(text);
   } catch { /* Fail closed on truncated or ambiguous responses. */ }
   throw new PoetryStoreError(operation + ' invalid response');
 }
@@ -72,7 +73,7 @@ export function createPoetryStore({ projectId, fetchImpl = fetch, now = Date.now
     }, signal);
     // Generation is an opaque decimal string and can exceed Number.MAX_SAFE_INTEGER.
     const generation = response.headers.get('x-goog-generation');
-    const envelope = await json(response, 'read');
+    const envelope = await json(response, 'read', MAX_LEDGER_BYTES);
     if (!generationOK(generation) || !Number.isSafeInteger(envelope?.writtenAt) ||
         envelope.writtenAt < 0 || envelope.writtenAt > now() + MIN_WRITE_GAP ||
         (envelope.state === null ? typeof envelope.initialized !== 'boolean'
@@ -89,7 +90,7 @@ export function createPoetryStore({ projectId, fetchImpl = fetch, now = Date.now
     }
     const headers = { Authorization: await authorization(signal), 'Content-Type': 'application/json' };
     const body = JSON.stringify({ ...envelope, writtenAt: now() });
-    if (Buffer.byteLength(body) > MAX_BYTES) throw new PoetryStoreError('oversize snapshot');
+    if (Buffer.byteLength(body) > MAX_LEDGER_BYTES) throw new PoetryStoreError('oversize snapshot');
     const generation = previous?.generation ?? '0';
     const response = await request('write', writeURL + generation, { method: 'POST', headers, body }, signal);
     const saved = await json(response, 'write');
