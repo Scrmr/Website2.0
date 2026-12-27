@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const site = new URL('../', import.meta.url);
 const script = await readFile(new URL('poetry.js', site), 'utf8');
-const enabled = { livePoetry: true, poetryBudget: 'shared-v1' };
+const enabled = { livePoetry: true, poetryBudget: 'shared-v1', sisyphus: 'ascent-v1' };
 function client(fetch, origin = 'https://ignasz.uk', timers = {}) {
   const window = {};
   vm.runInNewContext(script, { window, location: { origin }, fetch, AbortController, setTimeout, clearTimeout, ...timers });
@@ -121,17 +121,19 @@ test('provider failure, invalid response and cancellation leave control with the
 
 // Run the actual event handlers against a small in-memory document. All network
 // calls, including the initial health check, are intercepted by the test.
-async function game(path, reply, status = enabled) {
+async function game(path, reply, status = enabled, storage = new Map()) {
   function element() {
-    const events = {};
+    const events = {}, nodes = {};
+
     return {
-      value: '', textContent: '', children: [],
+      value: '', textContent: '', children: [], dataset: {},
+      querySelector(selector) { return nodes[selector] ??= element(); },
       classList: { add() {}, toggle() {} }, style: { setProperty() {} },
       setAttribute() {}, focus() {},
       append(...items) { this.children.push(...items); },
       replaceChildren(...items) { this.children = items; },
       showModal() { this.open = true; },
-      close() { this.open = false; this.fire('close'); },
+      close() { this.open = false; if (events.close) this.fire('close'); },
       addEventListener(type, fn) { events[type] = fn; },
       fire(type = 'click') { return events[type]({ preventDefault() {} }); },
     };
@@ -148,12 +150,20 @@ async function game(path, reply, status = enabled) {
   const Poetry = client((url, init) => {
     if (init.method === 'GET') return Response.json(status);
     posts.push(JSON.parse(init.body));
-    return reply(init.signal);
+    return reply(init.signal, posts.at(-1));
   });
   const code = await readFile(new URL(path, site), 'utf8');
-  vm.runInNewContext(code, { document, window: { Poetry }, AbortController });
+  const context = vm.createContext({
+    document, window: { Poetry, Slope: { show() {}, preview() {} } }, AbortController,
+    sessionStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k,v) },
+  });
+  if (path.startsWith('Sisyphus')) {
+    vm.runInContext(await readFile(new URL('Sisyphus/ascent.js', site), 'utf8'), context);
+  }
+  vm.runInContext(code, context);
   await Poetry.ready;
-  return {get, posts, choices};
+  await new Promise(resolve => setImmediate(resolve));
+  return {get, posts, choices, storage, body: document.body};
 }
 
 test('both games remain playable when the server has no shared budget', async () => {
@@ -164,6 +174,7 @@ test('both games remain playable when the server has no shared budget', async ()
   assert.match(caesar.get('source').textContent, /Memory/);
   const sisyphus = await game('Sisyphus/game.js', null, legacy);
   assert.equal(sisyphus.get('source').hidden, true);
+  sisyphus.get('written').fire();
   sisyphus.choices[0].fire();
   assert.equal(sisyphus.get('poem').children.length, 1);
   assert.equal(caesar.posts.length + sisyphus.posts.length, 0);
@@ -222,64 +233,131 @@ test('a quota response blocks repeated Caesar submissions even after editing the
   assert.equal(get('local').hidden, false);
 });
 
-test('Sisyphus sends only committed lines after opt-in and retains the draft on quota failure', async () => {
-  const {get, posts, choices} = await game('Sisyphus/game.js', () => Response.json({code: 'quota'}, {status: 503}));
+const climb = (reply, status, storage) => game('Sisyphus/game.js', reply, status, storage);
+const sample = (_, {lineNumber}) => Response.json({phrases:
+  ['I lift my hands', 'I walk in step', 'I feel the sun'].map(line => line + ' ' + lineNumber),
+});
+const route = [1, 1, 0, 1, 0, 2, 2, 2];
+
+test('the live ascent requires a compatible server and an explicit start', async () => {
+  const old = await climb(sample, {...enabled,sisyphus:undefined});
+  assert.equal(old.get('source').hidden,true);
+  await old.get('begin').fire();
+  assert.equal(old.posts.length,0);
+  const {get, choices, posts, body} = await climb(sample);
+  assert.equal(body.dataset.screen, 'intro');
   assert.equal(get('source').hidden, false);
-  assert.equal(get('setting').hidden, false);
   assert.match(get('notice').textContent, /OpenAI/);
-  const first = choices[0].lastElementChild.textContent;
-  get('setting').fire();
-  assert.notEqual(choices[0].lastElementChild.textContent, first);
-  const input = get('user-phrase-input');
-  input.value = 'My first line';
-  get('own').fire('submit');
-  input.value = 'Still editing';
   assert.equal(posts.length, 0);
-  await get('mode').fire();
-  assert.deepEqual(posts, [{poemSoFar: ['My first line'], lineNumber: 2}]);
-  assert.equal(input.value, 'Still editing');
-  assert.equal(get('poem').children[0].textContent, 'My first line');
-  assert.equal(get('mode').hidden, true);
-  assert.equal(choices[0].disabled, false);
-  choices[0].fire();
-  assert.equal(get('source').hidden, true);
-  assert.equal(posts.length, 1);
+  await get('begin').fire();
+  const poem = [];
+  for (const [i, pick] of route.entries()) {
+    assert.deepEqual(posts[i], {poemSoFar: poem.slice(), lineNumber:i + 1});
+    poem.push(choices[pick].querySelector('.line').textContent);
+    await choices[pick].fire();
+    assert.equal(get('poem').children.length, i + 1);
+    assert.equal(get('poem').children.at(-1).textContent, poem[i]);
+  }
+  assert.equal(posts.length, 8);
+  assert.equal(body.dataset.screen, 'end');
+  assert.match(get('ending').textContent, /stillness/);
+  get('carry').fire();
+  get('page-lines').children[4].fire();
+  assert.equal(body.dataset.screen,'intro');
+  assert.equal(get('opening').textContent,poem[4]);
+  assert.equal(posts.length, 8);
+  await get('begin').fire();
+  assert.deepEqual(posts[8], {poemSoFar:[poem[4]], lineNumber:2});
+  assert.equal(get('undo').disabled,true);
+  assert.match(get('goal').textContent,/step 10/);
 });
 
-test('Sisyphus limits transient failures to one manual retry per turn', async () => {
-  const {get, posts, choices} = await game('Sisyphus/game.js', () => Response.json({phrases: ['incomplete']}));
-  await get('mode').fire();
-  assert.equal(posts.length, 1);
-  assert.equal(get('mode').textContent, 'Retry live AI');
-  await get('mode').fire();
-  assert.equal(get('mode').hidden, true);
-  assert.equal(choices[0].disabled, false);
-  await get('mode').fire();
-  assert.equal(posts.length, 2);
+test('revising restores the choices and replaying a branch does not buy the same lines twice', async () => {
+  const {get, choices, posts} = await climb(sample);
+  await get('begin').fire();
+  await choices[0].fire();
+  const line = choices[2].querySelector('.line').textContent;
+  get('undo').fire();
+  assert.equal(get('poem').children.length,0);
+  await choices[0].fire();
+  assert.equal(choices[2].querySelector('.line').textContent,line);
+  assert.equal(posts.length,2);
+  get('undo').fire();
+  await choices[2].fire();
+  assert.equal(posts.length,3);
+  assert.deepEqual(posts[2].poemSoFar, ['I feel the sun 1']);
 });
 
-test('Sisyphus stops sharing chosen lines when the player switches back to the collection', async () => {
-  const {get, posts, choices} = await game('Sisyphus/game.js', () =>
-    Response.json({phrases: ['first', 'second', 'third']}));
-  await get('mode').fire();
-  assert.equal(choices[1].lastElementChild.textContent, 'second');
-  choices[1].fire();
-  assert.deepEqual(posts, [{poemSoFar: [], lineNumber: 1}, {poemSoFar: ['second'], lineNumber: 2}]);
-  get('mode').fire();
-  get('user-phrase-input').value = 'A private line';
-  get('own').fire('submit');
-  assert.equal(posts.length, 2);
-  assert.equal(get('poem').children[1].textContent, 'A private line');
+test('offline ascent can be lost, revised and won without a single generation call', async () => {
+  const {get, choices, posts, body} = await climb(sample);
+  get('written').fire();
+  for (let i=0;i<8;i++) await choices[2].fire();
+  assert.equal(body.dataset.screen,'end');
+  assert.match(get('ending').textContent,/short/);
+  get('revise').fire();
+  get('hint').fire();
+  assert.match(get('advice').textContent,/Revise/);
+  for (let i=0;i<7;i++) get('undo').fire();
+  for (const pick of route) await choices[pick].fire();
+  assert.match(get('ending').textContent,/stillness/);
+  get('again').fire();
+  assert.equal(get('poem').children.length,0);
+  assert.equal(posts.length,0);
 });
 
-test('switching back to written lines discards an outstanding Sisyphus response', async () => {
-  let finish;
-  const {get, choices} = await game('Sisyphus/game.js', () => new Promise(resolve => { finish = resolve; }));
-  const original = choices[0].lastElementChild.textContent;
-  const pending = get('mode').fire();
-  get('mode').fire();
-  finish(Response.json({phrases: ['first', 'second', 'third']}));
+test('failed or malformed generations automatically switch to written verse and preserve the poem', async () => {
+  for (const fail of [
+    () => Response.json({code:'quota'}, {status:503}),
+    () => Response.json({phrases:['bad']}),
+    () => { throw new TypeError('offline'); },
+  ]) {
+    const {get, posts, choices} = await climb((signal, body) =>
+      body.lineNumber === 1 ? sample(signal, body) : fail());
+    await get('begin').fire();
+    await choices[2].fire();
+    assert.deepEqual(posts[1], {poemSoFar:['I feel the sun 1'],lineNumber:2});
+    assert.equal(get('poem').children[0].textContent,'I feel the sun 1');
+    assert.match(get('credit').textContent,/written collection/);
+    for (let i=0;i<7;i++) await choices[0].fire();
+    assert.equal(get('poem').children.length,8);
+    assert.equal(posts.length,2);
+  }
+});
+
+test('going offline cancels pending suggestions and cannot be undone by a late reply', async () => {
+  let finish, signal;
+  const {get, posts, choices} = await climb(s => {
+    signal=s;
+    return new Promise(resolve=>{ finish=resolve; });
+  });
+  const pending=get('begin').fire();
+  assert.equal(get('choices').hidden,true);
+  get('use-book').fire();
+  assert.equal(signal.aborted,true);
+  const original=choices[0].querySelector('.line').textContent;
+  finish(sample(null,{lineNumber:1}));
   await pending;
-  assert.equal(choices[0].lastElementChild.textContent, original);
-  assert.equal(get('setting').hidden, false);
+  assert.equal(choices[0].querySelector('.line').textContent,original);
+  await choices[0].fire();
+  assert.equal(posts.length,1);
+});
+
+test('reload restores a live draft without spending, and a previous free-text draft stays private', async () => {
+  const storage = new Map([['sisyphus.draft.v1',JSON.stringify({history:[{line:'Only for me'}]})]]);
+  const original=await climb(sample,enabled,storage);
+  original.get('previous').fire();
+  assert.equal(original.get('page-lines').children[0].textContent,'Only for me');
+  await original.get('begin').fire();
+  await original.choices[1].fire();
+  const {get, choices, posts}=await climb(sample,enabled,storage);
+  assert.equal(posts.length,0);
+  assert.equal(get('poem').children[0].textContent,'I walk in step 1');
+  assert.equal(get('continue-live').hidden,false);
+  await get('continue-live').fire();
+  assert.equal(posts.length,0);
+  await choices[1].fire();
+  assert.deepEqual(posts,[{poemSoFar:['I walk in step 1','I walk in step 2'],lineNumber:3}]);
+  get('mode').fire();
+  await choices[2].fire();
+  assert.equal(posts.length,1);
 });

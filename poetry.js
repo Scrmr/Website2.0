@@ -7,6 +7,7 @@
       ? 'http://localhost:8080' : '';
   const anonymous = { credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer' };
   let enabled = false;
+  let ascent = false;
 
   async function checkAvailability() {
     if (!server) return false;
@@ -17,6 +18,7 @@
       if (!response.ok) return false;
       const data = await response.json();
       enabled = data?.livePoetry === true && data.poetryBudget === 'shared-v1';
+      ascent = enabled && data.sisyphus === 'ascent-v1';
       return enabled;
     } catch {
       return false;
@@ -70,6 +72,7 @@
 
   window.Poetry = Object.freeze({
     ready: checkAvailability(),
+    get ascentReady() { return ascent; },
     async poem(theme, signal) {
       const result = await post('/generate-poem', { input: theme }, signal);
       if (typeof result.poem !== 'string' || !Array.isArray(result.encryptedWordIndices)) {

@@ -100,89 +100,55 @@ document.addEventListener('DOMContentLoaded', () => {
         return (weightedP / totalW) >= 0.5 ? 'a' : 'd';
     }
 
-    // ------------------------------------------------------------------ //
-    // Accuracy line chart (SVG, drawn inline)                             //
-    //                                                                     //
-    // Line is blue when the player is winning (AI accuracy <= 50%)       //
-    // and red when the AI is winning (accuracy > 50%).                   //
-    // ------------------------------------------------------------------ //
-
+    // The SVG scales horizontally while the rules, numerals and dot stay crisp.
+    // The gold band marks the original 45–55% target. The series itself stays
+    // blank until this predictor has actually made a guess.
     function drawAccuracyChart(model) {
         const container = document.getElementById(model + 'Chart');
-        if (!container) return;
-
         const data = accuracyHistory[model];
-        const W    = Math.max(container.offsetWidth, 120);
-        const H    = 110;
-        const pad  = { top: 12, right: 10, bottom: 10, left: 26 };
-        const iW   = W - pad.left - pad.right;
-        const iH   = H - pad.top  - pad.bottom;
-
-        if (data.length === 0) {
-            container.innerHTML = `<div style="height:${H}px;display:flex;align-items:center;justify-content:center;color:#2a2a2a;font-size:0.78rem;">no data yet</div>`;
-            return;
-        }
-
-        const toX = i   => pad.left + (data.length === 1 ? iW / 2 : (i / (data.length - 1)) * iW);
-        const toY = acc => pad.top  + (1 - acc / 100) * iH;
-
-        const lastAcc   = data[data.length - 1];
-        const lineColor = lastAcc > 50 ? '#e05555' : '#4a9eff';
-        const y50       = toY(50);
-        const points    = data.map((a, i) => `${toX(i).toFixed(1)},${toY(a).toFixed(1)}`).join(' ');
-        const lastX     = toX(data.length - 1);
-        const lastY     = toY(lastAcc);
-
-        const axisLabels = [0, 50, 100].map(v =>
-            `<text x="${pad.left - 4}" y="${(toY(v) + 4).toFixed(1)}" fill="#383838" font-size="9" text-anchor="end">${v}</text>`
-        ).join('');
-
-        // Current accuracy label near the last point
-        const labelX = Math.min(lastX + 5, W - pad.right - 16);
-        const labelY = Math.max(lastY - 4, pad.top + 8);
-
+        const last = data.at(-1);
+        const line = last === undefined ? '' : data.map((value, i) =>
+            `${(1000 * i / Math.max(1, data.length - 1)).toFixed(2)},${100 - value}`
+        ).join(' ');
+        const description = last === undefined
+            ? 'No predictions scored yet.'
+            : `${last}% accuracy. ${correct[model]} of ${attempts[model]} guesses correct.`;
         container.innerHTML = `
-            <svg width="${W}" height="${H}" style="display:block">
-                ${axisLabels}
-                <line x1="${pad.left}" y1="${y50.toFixed(1)}"
-                      x2="${(W - pad.right).toFixed(1)}" y2="${y50.toFixed(1)}"
-                      stroke="#2a2a2a" stroke-width="1" stroke-dasharray="4,3"/>
-                ${data.length > 1
-                    ? `<polyline points="${points}" fill="none" stroke="${lineColor}"
-                           stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`
-                    : ''}
-                <circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3" fill="${lineColor}"/>
-                <text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}"
-                      fill="${lineColor}" font-size="9">${lastAcc}%</text>
-            </svg>`;
+            <div class="plot ${last > 50 ? 'above' : 'below'}" role="img" aria-label="${description} Target 45 to 55 percent.">
+                <div class="guide top"><span>100</span></div>
+                <div class="guide middle"><span>50</span></div>
+                <div class="guide base"><span>0</span></div>
+                ${data.length > 1 ? `<svg aria-hidden="true" viewBox="0 0 1000 100" preserveAspectRatio="none">
+                    <polyline points="${line}"/>
+                </svg>` : ''}
+                ${data.length ? `<span class="end" style="left:${data.length === 1 ? 50 : 100}%;top:${100 - last}%"></span>` : ''}
+            </div>`;
     }
 
-    // ------------------------------------------------------------------ //
-    // Hit/miss stream                                                      //
-    //                                                                     //
-    // Each block shows the predicted letter.                              //
-    // Green  = prediction was correct.                                    //
-    // Red    = prediction was wrong.                                      //
-    // Hover tooltip shows "predicted X, actual Y".                       //
-    // ------------------------------------------------------------------ //
-
+    // Each letter is the guess. Strike through misses so colour is optional.
     function drawHitMissStream(model) {
         const container = document.getElementById(model + 'Chart');
-        if (!container) return;
-
         const relevant = guessHistory.filter(e => e[model] !== null);
         if (relevant.length === 0) {
-            container.innerHTML = `<div style="min-height:60px;display:flex;align-items:center;justify-content:center;color:#2a2a2a;font-size:0.78rem;">no data yet</div>`;
+            container.innerHTML = '<p class="empty">No guesses yet</p>';
             return;
         }
 
         const blocks = relevant.map(e => {
             const hit = e[model] === e.user;
             const cls = hit ? 'hm-hit' : 'hm-miss';
-            return `<span class="hm-block ${cls}" title="predicted: ${e[model]}, actual: ${e.user}">${e[model].toUpperCase()}</span>`;
+            const guess = e[model].toUpperCase();
+            const label = `${hit ? 'Hit' : 'Miss'}. Predicted ${guess}, actual ${e.user.toUpperCase()}.`;
+            return `<span role="listitem" class="hm-block ${cls}" aria-label="${label}" title="${label}">${guess}</span>`;
         }).join('');
 
-        container.innerHTML = `<div class="hm-stream">${blocks}</div>`;
+        const list = container.querySelector('.hm-stream');
+        if (!list) {
+            container.innerHTML = '<div class="hm-stream" role="list" aria-label="Predictions, with misses crossed out"></div>';
+        }
+        const stream = list || container.firstElementChild;
+        stream.innerHTML = blocks;
+        stream.scrollTop = stream.scrollHeight;
     }
 
     function updateChart(model) {
@@ -203,7 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const model = this.dataset.model;
             activeChart[model] = this.dataset.chart;
             document.querySelectorAll(`.chart-btn[data-model="${model}"]`).forEach(b => {
-                b.classList.toggle('chart-btn-active', b === this);
+                b.setAttribute('aria-pressed', String(b === this));
             });
             updateChart(model);
         });
@@ -216,8 +182,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('togglePredictions').addEventListener('click', function () {
         showPredictions = !showPredictions;
         document.querySelectorAll('.next-guess-row').forEach(el => {
-            el.style.display = showPredictions ? 'block' : 'none';
+            el.hidden = !showPredictions;
         });
+        this.setAttribute('aria-pressed', String(showPredictions));
         this.textContent = showPredictions ? 'Hide predictions' : 'Show predictions';
     });
 
@@ -236,9 +203,9 @@ document.addEventListener('DOMContentLoaded', () => {
         attempts         = { freq: 0, order1: 0, order4: 0, ensemble: 0 };
         accuracyHistory  = { freq: [], order1: [], order4: [], ensemble: [] };
 
-        document.getElementById('buttonPressCount').textContent = '0';
+        updatePressCount();
         MODELS.forEach(model => {
-            document.getElementById(model + 'Accuracy').textContent = '0%';
+            document.getElementById(model + 'Accuracy').textContent = '—';
             document.getElementById(model + 'Guess').textContent    = '—';
         });
         updateAllCharts();
@@ -247,6 +214,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // ------------------------------------------------------------------ //
     // Main input handler                                                   //
     // ------------------------------------------------------------------ //
+
+    function updatePressCount() {
+        const n = userInputHistory.length;
+        document.getElementById('buttonPressCount').textContent = String(n);
+        document.getElementById('pressLabel').textContent = n === 1 ? 'press' : 'presses';
+    }
+
+    // Give physical keys and taps the same brief visual response.
+    const releaseTimers = {};
+    function showKey(input) {
+        const key = document.getElementById('button' + input.toUpperCase());
+        clearTimeout(releaseTimers[input]);
+        key.classList.add('pressed');
+        releaseTimers[input] = setTimeout(() => key.classList.remove('pressed'), 105);
+    }
 
     function handleUserInput(input) {
 
@@ -276,7 +258,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Step 2: Record the new input into all model tables.
         userInputHistory.push(input);
-        document.getElementById('buttonPressCount').textContent = userInputHistory.length.toString();
+        updatePressCount();
+        showKey(input);
         recordAll(userInputHistory);
 
         // Step 3: Make new predictions for the next press.
