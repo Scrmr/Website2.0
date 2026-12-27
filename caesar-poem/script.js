@@ -56,6 +56,9 @@
   let guessesLeft;
   let bookIndex = -1;
   let request;
+  let liveAvailable = false;
+  let failedTopic;
+  let failures = 0;
 
   function encryptCaesarCipher(word, shift) {
     return word.split('').map(char => {
@@ -206,61 +209,75 @@
   container.addEventListener('animationend', () => container.classList.remove('arrive'));
   another.addEventListener('click', () => nextPoem());
   byId('custom').addEventListener('click', () => {
-    notice.textContent = '';
     themes.forEach((button, i) => button.setAttribute('aria-current', String(i === bookIndex)));
     dialog.showModal();
     themes[bookIndex < 0 ? 0 : bookIndex].focus();
   });
 
-  function setPending(controller) {
-    request = controller;
-    generate.disabled = !!request;
+  function updateForm() {
+    const sameTopic = failedTopic === theme.value.trim();
+    generate.disabled = !!request || !liveAvailable || (sameTopic && failures >= 2);
     theme.readOnly = !!request;
-    generate.textContent = request ? 'Writing…' : 'Generate poem';
+    generate.textContent = request ? 'Writing…' : sameTopic && failures === 1 && liveAvailable ? 'Try again' : 'Generate poem';
+    byId('theme').setAttribute('aria-busy', String(!!request));
+    byId('local').hidden = !request && !notice.textContent;
   }
   function stopRequest() {
+    if (request) notice.textContent = '';
     request?.abort();
-    setPending(null);
+    request = null;
+    updateForm();
   }
   byId('dismiss').addEventListener('click', () => dialog.close());
-  byId('live-writing').hidden = !window.Poetry;
+  window.Poetry?.ready?.then(available => {
+    liveAvailable = available;
+    byId('live-writing').hidden = !available;
+    updateForm();
+  });
   dialog.addEventListener('close', stopRequest);
   byId('local').addEventListener('click', () => {
     stopRequest();
     nextPoem();
   });
   theme.addEventListener('input', () => {
-    notice.textContent = '';
-    generate.textContent = 'Generate poem';
+    if (liveAvailable) notice.textContent = '';
+    updateForm();
   });
 
   byId('theme').addEventListener('submit', async event => {
     event.preventDefault();
-    if (request || !window.Poetry) return;
     const topic = theme.value.trim();
+    if (request || !liveAvailable || !dialog.open || (failedTopic === topic && failures >= 2)) return;
     if (!topic || topic.split(/\s+/).length > 10) {
       notice.textContent = 'Enter a theme of one to ten words.';
       return theme.focus();
     }
     const controller = new AbortController();
-    setPending(controller);
+    request = controller;
     notice.textContent = 'Writing your poem…';
+    updateForm();
     try {
-      if (!window.Poetry?.poem) throw new Error('Live writing is unavailable.');
       const result = await window.Poetry.poem(topic, controller.signal);
       if (request !== controller || !dialog.open) return;
       play(result, 'Written for you');
       bookIndex = -1;
+      failedTopic = undefined;
+      failures = 0;
+      notice.textContent = '';
       theme.value = '';
     } catch (error) {
       if (request !== controller || !dialog.open) return;
-      notice.textContent = (error instanceof TypeError ? 'Live writing is unavailable.' : error.message)
-        + ' Your current poem is safe.';
-      setPending(null);
-      generate.textContent = 'Try again';
-      generate.focus();
+      if (error.retryable === false && error.code !== 'invalid_input') liveAvailable = false;
+      failures = failedTopic === topic || error.code === 'invalid_input' ? 2 : 1;
+      failedTopic = topic;
+      notice.textContent = error.message + ' Your current poem is safe.' +
+        (liveAvailable && failures >= 2 ? ' Choose another theme.' : '');
     } finally {
-      if (request === controller) setPending(null);
+      if (request === controller) {
+        request = null;
+        updateForm();
+        if (dialog.open) (generate.disabled ? theme : generate).focus();
+      }
     }
   });
 

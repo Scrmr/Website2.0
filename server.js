@@ -5,6 +5,8 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import OpenAI from 'openai';
 import { createPoetryHandlers } from './poetry-api.js';
+import { createPoetryBudget } from './poetry-budget.js';
+import { createPoetryStore } from './poetry-store.js';
 import { createRoomManager } from './game-of-life/server-rooms.js';
 
 const app        = express();
@@ -31,13 +33,48 @@ app.use((err, _req, res, _next) => {
 
 // ── HTTP routes ───────────────────────────────────────────────────────────────
 
-app.get('/', (_req, res) => {
-  res.json({ status: 'ok', message: 'cypherpoem server is running',
-    node: process.version, version: process.env.GAE_VERSION || 'local', livePoetry: poetry.enabled });
-});
+// The only in-memory store is for the test suite's loopback-only fake SDK server.
+async function setupPoetry() {
+  const env = process.env;
+  const mock = !env.GAE_ENV && env.NODE_ENV === 'test' &&
+    /^http:\/\/127\.0\.0\.1:\d+\/v1$/.test(env.OPENAI_BASE_URL || '');
+  const enabled = env.POETRY_ENABLED === '1' && !!env.OPENAI_API_KEY?.trim();
+  const deadline = Number(env.POETRY_BOOTSTRAP_UNTIL);
+  const initialize = !env.OPENAI_API_KEY && env.POETRY_ENABLED === '0' &&
+    deadline > Date.now() && deadline <= Date.now() + 30 * 60_000;
+  let store;
+  if (mock) {
+    let state = null;
+    store = { async update(change) {
+      const next = change(state);
+      if (next.state !== null) state = next.state;
+      return next.result;
+    } };
+  } else if (env.GAE_ENV === 'standard' && (enabled || initialize)) {
+    try {
+      const remote = createPoetryStore({ projectId: env.GOOGLE_CLOUD_PROJECT });
+      if (await remote.prepare({ initialize })) store = remote;
+    } catch (error) {
+      // Never print storage responses or credentials.
+      console.error('Poetry budget storage unavailable', Number(error?.status) || 0);
+    }
+  }
+  return {
+    ...createPoetryHandlers({
+      budget: store && createPoetryBudget({ store }),
+      createClient: options => new OpenAI({ ...options,
+        baseURL: mock ? env.OPENAI_BASE_URL : 'https://api.openai.com/v1' }),
+    }),
+    storageReady: !!store,
+  };
+}
 
-const poetry = createPoetryHandlers({
-  createClient: options => new OpenAI(options),
+const poetry = await setupPoetry();
+app.get('/', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: 'ok', message: 'cypherpoem server is running',
+    node: process.version, version: process.env.GAE_VERSION || 'local',
+    livePoetry: poetry.enabled, poetryBudget: 'shared-v1', poetryStorageReady: poetry.storageReady });
 });
 function checkOrigin(req, res, next) {
   if (req.headers.origin && !ALLOWED_ORIGINS.includes(req.headers.origin)) {

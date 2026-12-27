@@ -19,8 +19,8 @@ See [Google's schedule](https://docs.cloud.google.com/appengine/docs/standard/li
 | dotenv | 16.3.1 | 16.6.1 |
 
 The browser CDN and development test client use Socket.IO 4.8.4. The OpenAI
-SDK remains on major 4. Optional poetry uses a configurable Chat Completions model
-and production uses the built-in collections, with paid generation off.
+SDK remains on major 4. Both games start with the built-in collection.
+Optional live writing uses a fixed model and a shared budget.
 No Express 5 or SDK major migration is included. The original audit reported
 eight vulnerable production package entries; the refreshed full and production
 lockfile audits reported zero. Audits are snapshots, not complete security audits.
@@ -63,18 +63,18 @@ empty/oversized values. Root health now includes the Node version and
    authenticate using the existing `GCP_SA_KEY` secret. Static edits publish
    through Pages. The two other services have separate workflows.
 3. Save the current traffic allocation and deploy a candidate with no traffic.
-   Set `POETRY_ENABLED=0` and omit the provider key.
-4. Check the runtime, health, CORS and input validation. Verify that both
-   paid routes are disabled, then exercise square and hex multiplayer over polling.
+   Only live deployments pass a dedicated API credential to the candidate.
+4. Check runtime, health, CORS, input validation and the expected mode.
+   Exercise both poetry routes and square and hex multiplayer over polling.
 5. Verify traffic was not changed by another operation, then promote the
    tested version. Recheck the production endpoint's version and multiplayer.
 6. Restore the saved traffic allocation if promotion or production verification
    fails. Preserve previous versions for rollback; do not delete them during
    the rollout.
 
-The normal release check uses no paid generation. The release fails if the
-reported version, offline state, endpoint responses or multiplayer checks differ
-from expectations.
+PRs, collection-only deployments and post-promotion checks make no paid
+requests. A live candidate makes at most two, one per game. Verify a
+collection-only candidate with the following command.
 
 ```bash
 BASE_URL=https://YOUR-CANDIDATE-URL EXPECTED_VERSION=YOUR-VERSION EXPECT_OFFLINE=1 \
@@ -83,21 +83,47 @@ BASE_URL=https://YOUR-CANDIDATE-URL EXPECTED_VERSION=YOUR-VERSION EXPECT_OFFLINE
 
 ### Optional live writing
 
-Production pages omit the shared `poetry.js` client. The API also defaults to
-off even if a key is present. Mock tests cover live writing without credentials.
+The status check is free. Only reveal the opt-in controls if the service
+reports `livePoetry: true` and `poetryBudget: "shared-v1"`. Built-in
+writing remains available even if the check fails.
 
-To reintroduce paid writing in a future release, enable the service explicitly
-with `POETRY_ENABLED=1` and pass `OPENAI_API_KEY` from the deployment secret.
-Review `OPENAI_MODEL`, the available quota and the account budget first.
-The defaults of 20 attempts per minute and 200 per rolling day are per process.
-Restarts and multiple instances prevent these from guaranteeing a spending cap.
-Configure them via `POETRY_CALLS_PER_MINUTE` and `POETRY_CALLS_PER_DAY`.
+1. Start with `POETRY_MODE: bootstrap` in the default service workflow.
+   This keyless release has a 20-minute window to create the private
+   `poetry/budget-v1.json` object in the default App Engine bucket. It
+   conditionally creates and overwrites the empty record and verifies the
+   result. An existing balance is preserved. Keep this object private and
+   outside deletion policies. After commissioning use only live or offline.
+2. Create a separate OpenAI project, enforce a USD 1 monthly limit and add
+   a USD 0.50 spend notification. Verify the project's model access, the
+   account's recharge setting and the [standard prices](https://developers.openai.com/api/docs/pricing).
+   Store a project key with Chat Completions write access in the Actions
+   secret `POETRY_OPENAI_API_KEY`. Never put credentials in source or Pages.
+3. Set `POETRY_MODE: live` in a reviewed change and deploy. The candidate
+   must open the existing record, reserve budget and return valid results
+   on both routes. Post-promotion checks validate the version and mode
+   without additional usage.
+4. To turn live writing off, run the workflow with `collection_only`.
+   Set the Actions variable `POETRY_DISABLED=1` to keep subsequent releases
+   offline. For an immediate stop across all retained versions, disable the
+   dedicated key at OpenAI. Changing a repository secret alone does not
+   change running instances.
 
-For an authorised paid release, replace `EXPECT_OFFLINE` with `RUN_AI=1` in the
-candidate check. This makes two real requests. Require both to pass before
-promotion and verify the new version after promotion without further paid calls.
-Only then load `../poetry.js` with `defer` before each game's script and
-update the collection-only asset test. Keep provider credentials server-side.
+Both games reserve against USD 0.80 per UTC calendar month with a server log
+warning at USD 0.50. The rolling limits are 20 attempts per minute and 200 per
+24 hours across the site, and 30 per hour per client IP. Only keyed hashes
+and timestamps are retained in the last 24 hours of attempts, pruned on
+the next reservation. The record excludes raw IPs, themes and poem text.
+Conditional writes serialize spending across instances and restarts. Missing
+or invalid records, timeouts and uncertain writes block paid generation.
+
+The estimate uses standard `gpt-6-luna` short-context pricing at USD 0.10
+per million input tokens and USD 0.50 per million output tokens. It counts
+each serialized UTF-8 byte as one input token plus 512 for framing, and
+reserves all 256 possible output tokens. Inputs are limited to 4,096 bytes.
+Reservations include failures, disconnects and retries initiated by users.
+Recheck rates and the reservation formula before any model or pricing change.
+The server budget covers this integration only. Provider limits can lag
+usage and do not cover hosting charges.
 
 ## Website checks
 

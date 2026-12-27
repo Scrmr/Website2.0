@@ -122,7 +122,9 @@ h2 { font-size: .75rem; font-weight: 500; text-transform: uppercase; letter-spac
 .shadow svg { flex: none; }
 #pupil { transition: r .65s; }
 #feedback { color: var(--ash); font-size: .875rem; margin-top: 4px; }
-#source, #copied { color: var(--ash); font-size: .78rem; line-height: 1.45; }
+#source, #copied { color: var(--ash); font-size: .82rem; line-height: 1.5; }
+#source { margin-top: 16px; }
+#notice { text-wrap: pretty; }
 #source button, #copy { flex: none; font-size: .85rem; color: var(--lilac); text-decoration: underline; text-underline-offset: 4px; }
 #source button:hover, #copy:hover { color: var(--paper); }
 .tools { border-top: 1px solid var(--edge); margin-top: 14px; padding-top: 4px; font-size: .85rem; color: var(--ash); }
@@ -161,6 +163,9 @@ dialog button + button { margin-left: 22px; color: var(--ash); }
   .shadow { margin-top: 20px; }
   #decision-graph { gap: 8px; }
   .progress { margin-bottom: 14px; }
+}
+@media (max-width: 400px) {
+  #source { flex-direction: column; align-items: start; gap: 0; margin-top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
