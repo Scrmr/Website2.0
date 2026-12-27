@@ -7,11 +7,11 @@
   <meta name="description" content="Eight lines of verse to bring a stone to rest on the summit. A game about Sisyphus.">
   <title>Sisyphus — IgnasZ</title>
   <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
   <script defer src="../poetry.js?v=5"></script>
   <script defer src="ascent.js?v=4"></script>
   <script defer src="slope.js?v=4"></script>
-  <script defer src="game.js?v=6"></script>
+  <script defer src="game.js?v=7"></script>
 </head>
 <body data-screen="intro">
   <header>
@@ -71,8 +71,7 @@
         <span>Pace <strong id="pace"></strong></span>
       </div>
       <div id="verse" hidden>
-        <div id="poem" aria-label="Your poem"></div>
-        <button id="read" aria-haspopup="dialog">Read poem</button>
+        <div id="poem" role="region" aria-label="Your poem" aria-live="polite" aria-relevant="additions"></div>
       </div>
     </section>
 

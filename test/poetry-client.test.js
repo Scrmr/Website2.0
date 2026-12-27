@@ -264,6 +264,34 @@ const sample = (_, {lineNumber}) => Response.json({phrases:
 });
 const route = [1, 1, 0, 1, 0, 2, 2, 2];
 
+test('the whole poem stays inline during play, revision, replay and reload', async () => {
+  const html = await readFile(new URL('Sisyphus/index.html', site), 'utf8');
+  assert.doesNotMatch(html, /id="read"/);
+  const {get, choices, storage, posts} = await climb(sample);
+  await get('written').fire();
+  const poem = get('poem');
+  const expected = [];
+  for (const pick of route) {
+    const previous = [...poem.children];
+    expected.push(choices[pick].querySelector('.line').textContent);
+    await choices[pick].fire();
+    assert.equal(get('verse').hidden, false);
+    assert.deepEqual(poem.children.map(line => line.textContent), expected);
+    previous.forEach((line, i) => assert.equal(poem.children[i], line));
+  }
+  get('revise').fire();
+  expected.pop();
+  const restored = await climb(sample, enabled, storage);
+  assert.equal(restored.get('verse').hidden, false);
+  assert.deepEqual(restored.get('poem').children.map(line => line.textContent), expected);
+  await restored.choices[0].fire();
+  assert.equal(restored.get('poem').children.length, 8);
+  restored.get('again').fire();
+  assert.equal(restored.get('verse').hidden, true);
+  assert.equal(restored.get('poem').children.length, 0);
+  assert.equal(posts.length + restored.posts.length, 0);
+});
+
 function checkStory(get) {
   for (const id of ['notice', 'status', 'credit', 'mode', 'written', 'continue-live', 'use-book']) {
     assert.doesNotMatch(get(id).textContent, technicalCopy);
