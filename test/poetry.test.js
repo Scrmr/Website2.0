@@ -113,6 +113,7 @@ test('Sisyphus asks once per turn and keeps the three gestures in order through 
     'I lean into the wind.',
     'My sleeve fills like a sail.',
   ];
+  const prompts = new Set();
   for (let i = 0; i < 8; i++) {
     const input = { poemSoFar: lines.slice(0, i), lineNumber: i + 1 };
     const response = await h.send('phrases', input);
@@ -126,11 +127,15 @@ test('Sisyphus asks once per turn and keeps the three gestures in order through 
     assert.equal(call.response_format.json_schema.strict, true);
     assert.deepEqual(JSON.parse(call.messages[1].content), input);
     const prompt = call.messages[0].content;
+    prompts.add(prompt);
+    assert.match(prompt, /^I\b/.test(lines[i - 1] || '') ? /None may begin/ : /At most one may begin/);
+    assert.match(prompt, /Avoid nouns from the last line/);
     assert.match(prompt, /Sisyphus.*Push:.*Hold:.*Ease:/);
     assert.match(prompt, i === 0 ? /dawn/ : i === 7 ? /Close the poem.*earlier image/ : /Follow the last line/);
     assert.doesNotMatch(prompt, /A moth sleeps/);
     assert.ok(h.reservations[i].bytes < 2048);
   }
+  assert.equal(prompts.size, 8);
 });
 
 test('Sisyphus rejects repeats, labels and malformed options without buying replacements', async () => {
