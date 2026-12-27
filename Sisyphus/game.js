@@ -1,299 +1,280 @@
-// game.js
+(() => {
+  'use strict';
 
-const API_BASE = (window.location.protocol === 'file:' || window.location.hostname === 'localhost')
-  ? 'http://localhost:8080'
-  : 'https://poemgenerator-492211.appspot.com';
+  // Each stanza has three possible continuations per line, and a fourth
+  // position is always reserved for the player's own words.
+  const stanzas = [
+    [
+      ['Before the birds, I wake beneath the hill.', 'The stone is warm where I left it.', 'This morning even the mountain looks tired.'],
+      ['I set my shoulder to the work.', 'The path still knows my weight.', 'A beetle shoulders an acorn beside me.'],
+      ['By noon my shadow walks ahead.', 'Two crows keep pace with me.', 'I count the steps I used to count.'],
+      ['Somewhere below, a door swings shut.', 'A little rain collects inside my palm.', 'The sea lifts one bright corner.'],
+      ['For once I stop to look at it.', 'I think of all the things I carried here.', 'I let the weight lean back.'],
+      ['The summit is no wider than my hand.', 'One last step and the whole sky opens.', 'Above me there is nothing left to climb.'],
+      ['I feel the stone decide against me.', 'A breath of wind undoes the day.', 'The valley takes its thunder back.'],
+      ['I love the walk down best.', 'My hands stay open all the way home.', 'Before the birds, I will be here again.']
+    ],
+    [
+      ['The last train leaves a little light behind.', 'At midnight I return to the platform.', 'There is a station at the end of sleep.'],
+      ['A clock repeats its small mistake.', 'The rails go on pretending to meet.', 'The lamps are full of winter moths.'],
+      ['I find my name on a folded ticket.', 'A stranger in the glass turns too.', 'I hear my footsteps coming back.'],
+      ['The speaker coughs and says a town.', 'A suitcase leans against my knee.', 'I turn my collar to the wind.'],
+      ['I must have made this trip before.', 'I know this silence by heart.', 'The same old rain begins to fall.'],
+      ['A headlight draws a line across the dark.', 'The tunnel fills with other people’s windows.', 'Two silver doors slide open.'],
+      ['My ticket trembles in my hand.', 'I take the seat across from me.', 'The glass goes black again.'],
+      ['By morning I am back where I began.', 'The station follows me for miles.', 'Somewhere I am still waiting.']
+    ]
+  ];
 
-const playerChoices = [];
-const results = [];
-let round = 0;
-const maxRounds = 8;
+  const $ = (id) => document.getElementById(id);
+  const buttons = [...document.querySelectorAll('.phrase')];
+  const input = $('user-phrase-input');
+  const mode = $('mode');
+  const notice = $('notice');
+  const restart = $('restart-button');
+  const dialog = document.querySelector('dialog');
+  const numerals = ['I', 'II', 'III', 'IV'];
+  const length = 8;
+  const draftKey = 'sisyphus.draft.v1';
+  const validLine = (s) => typeof s === 'string' && s.trim().length > 0 && s.length <= 200 && !/[\r\n]/.test(s);
+  const validChoice = (n) => Number.isInteger(n) && n >= 0 && n < 4;
 
-const sequenceLength = 3; // Adjusted for four choices (now including user's own input)
-const sequenceCounts = {};
+  let book = Math.floor(Math.random() * stanzas.length);
+  let history = [];
+  let guess;
+  let live = false;
+  let request;
+  let attempts = 0;
+  const poem = () => history.map(turn => turn.line);
+  const complete = () => history.length === length;
 
-let poemLines = []; // Stores the selected phrases to form the poem
-
-// Add event listener for restart button
-const restartButton = document.getElementById('restart-button');
-restartButton.addEventListener('click', restartGame);
-
-// Music Control
-const backgroundMusic = document.getElementById('background-music');
-const musicControlButton = document.getElementById('music-control');
-
-musicControlButton.addEventListener('click', function () {
-    if (backgroundMusic.paused) {
-        backgroundMusic.play();
-        musicControlButton.innerText = 'Mute Music';
-    } else {
-        backgroundMusic.pause();
-        musicControlButton.innerText = 'Play Music';
+  // The longest familiar sequence wins. If there is none, fall back to
+  // individual habits. This can learn repetitions even in an eight-line game.
+  function predict() {
+    const moves = history.map(turn => turn.pick);
+    for (let depth = Math.min(3, moves.length - 1); depth >= 0; depth--) {
+      const counts = [0, 0, 0, 0];
+      const suffix = moves.slice(moves.length - depth);
+      for (let i = depth; i < moves.length; i++) {
+        if (suffix.every((move, j) => moves[i - depth + j] === move)) counts[moves[i]]++;
+      }
+      const max = Math.max(...counts);
+      if (max) {
+        const best = [0, 1, 2, 3].filter(i => counts[i] === max);
+        return best[Math.floor(Math.random() * best.length)];
+      }
     }
-});
+    return Math.floor(Math.random() * 4);
+  }
 
-// Set initial volume (optional)
-backgroundMusic.volume = 0.5; // Adjust volume level between 0.0 and 1.0
-
-// Initialize the game
-initializeGame();
-
-async function initializeGame() {
-    // Reset variables
-    poemLines = [];
-    playerChoices.length = 0;
-    results.length = 0;
-    round = 0;
-    Object.keys(sequenceCounts).forEach(key => delete sequenceCounts[key]);
-
-    // Clear UI elements
-    document.getElementById('poem').innerText = ''; // Clear the poem display
-    document.getElementById('feedback').innerText = 'Select a phrase to begin your poem...';
-    document.getElementById('dark-self-response').innerText = 'Dark Self: ???';
-    updateRoundCounter();
-
-    // Show user input container
-    document.getElementById('user-input-container').style.display = 'block';
-
-    // Fetch and display the first set of phrases
-    await fetchAndDisplayPhrases([], 1); // Start with an empty poem
-}
-
-// Add event listener for user phrase submission
-document.getElementById('submit-user-phrase').addEventListener('click', handleUserPhraseSubmission);
-
-async function fetchAndDisplayPhrases(poemSoFar, lineNumber) {
+  function remember() {
     try {
-        const response = await fetch(`${API_BASE}/api/generatePhrases`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ poemSoFar, lineNumber }),
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json();
-            console.error(`Error fetching phrases: ${errorData.error}`, errorData.details);
-            document.getElementById('feedback').innerText = 'Failed to load phrases. Please try again.';
-            return;
-        }
-
-        const data = await response.json();
-        displayPhraseOptions(data.phrases);
-    } catch (error) {
-        console.error('Error fetching phrases:', error);
-        document.getElementById('feedback').innerText = 'An error occurred. Please try again.';
+      if (!history.length) sessionStorage.removeItem(draftKey);
+      else sessionStorage.setItem(draftKey, JSON.stringify({book, history, guess}));
+    } catch {
+      // Storage can be disabled. The in-memory game still works.
     }
-}
+  }
 
-function displayPhraseOptions(phrases) {
-    const choicesContainer = document.getElementById('choices');
-    choicesContainer.innerHTML = ''; // Clear previous choices
-
-    if (!phrases || phrases.length < 3) {
-        document.getElementById('feedback').innerText = 'Failed to load phrases. Please try again.';
-        return;
+  function resume() {
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(draftKey));
+      if (!draft || !Number.isInteger(draft.book) || !stanzas[draft.book] ||
+          !Array.isArray(draft.history) || draft.history.length > length ||
+          !draft.history.every(t => validLine(t.line) && validChoice(t.pick) && validChoice(t.guess)) ||
+          (!validChoice(draft.guess) && draft.history.length < length)) return;
+      ({book, history, guess} = draft);
+      history.forEach(turn => appendLine(turn.line));
+    } catch {
+      // Ignore an invalid or unavailable draft. Live mode never resumes automatically.
     }
+  }
 
-    // Get Dark Self's prediction before displaying options
-    const darkChoiceIndex = darkSelfChoice(playerChoices);
+  function appendLine(line) {
+    const p = document.createElement('p');
+    p.textContent = line;
+    $('poem').append(p);
+  }
 
-    // Display phrases as buttons
-    phrases.forEach((phrase, index) => {
-        const button = document.createElement('button');
-        button.innerText = phrase;
-        button.classList.add('phrase-button');
-        button.addEventListener('click', () => handlePlayerChoice(phrase, index, darkChoiceIndex));
-        choicesContainer.appendChild(button);
+  function updateProgress() {
+    const round = history.length;
+    const hits = history.filter(t => t.guess === t.pick).length;
+    const last = history[round - 1];
+    document.body.classList.toggle('started', round > 0);
+    document.body.style.setProperty('--shadow', 0.14 + 0.07 * hits);
+    $('pupil').setAttribute('r', 2 + hits * 0.45);
+    $('intro').hidden = round > 0;
+    $('round-counter').textContent = complete() ? 'Poem complete' : 'Line ' + (round + 1) + ' of ' + length;
+    restart.hidden = !round;
+    restart.textContent = complete() ? 'Write another' : 'Start over';
+    $('source').hidden = $('play').hidden = complete();
+    $('finale').hidden = !complete();
+    $('decision-graph').replaceChildren();
+    for (let i = 0; i < length; i++) {
+      const dot = document.createElement('li');
+      const turn = history[i];
+      const hit = turn && turn.guess === turn.pick;
+      dot.className = turn ? (hit ? 'hit' : 'miss') : i === round ? 'current' : '';
+      dot.title = 'Line ' + (i + 1) + ' • ' + (turn ? (hit ? 'Predicted' : 'Missed') : i === round ? 'Current' : 'Unwritten');
+      dot.setAttribute('aria-label', dot.title);
+      $('decision-graph').append(dot);
+    }
+    $('score').textContent = round ? 'Dark Self · ' + hits + ' of ' + round + ' predicted' : 'Dark Self';
+    let result = 'It has already made its first guess.';
+    if (complete()) {
+      result = hits === 0 ? 'Eight lines and it never caught you.' :
+        hits === length ? 'It knew the whole poem before you did.' :
+        'You surprised it ' + (length - hits === 1 ? 'once' : (length - hits) + ' times') + '.';
+      showHistory();
+    } else if (last) {
+      result = 'It chose ' + numerals[last.guess] + '. You chose ' + numerals[last.pick] + '.';
+    }
+    $('feedback').textContent = result;
+  }
+
+  function showHistory() {
+    const rows = [...document.querySelectorAll('#finale tr')];
+    for (const row of rows) while (row.cells.length > 1) row.deleteCell(1);
+    history.forEach(({pick, guess}, i) => {
+      const heading = document.createElement('th');
+      heading.scope = 'col';
+      heading.textContent = i + 1;
+      rows[0].append(heading);
+      rows[1].insertCell().textContent = numerals[pick];
+      const predicted = rows[2].insertCell();
+      predicted.textContent = numerals[guess];
+      if (pick === guess) predicted.className = 'hit';
     });
+  }
 
-    // Show user input container
-    document.getElementById('user-input-container').style.display = 'block';
-}
+  function display(lines) {
+    buttons.forEach((button, i) => {
+      button.disabled = !lines;
+      button.lastElementChild.textContent = lines ? lines[i] : '…';
+    });
+    $('choices').setAttribute('aria-busy', String(!lines));
+  }
 
-function handleUserPhraseSubmission() {
-    const userPhraseInput = document.getElementById('user-phrase-input');
-    const userPhrase = userPhraseInput.value.trim();
-    if (userPhrase === '') {
-        alert('Please enter a phrase.');
-        return;
+  function stopRequest() {
+    request?.abort();
+    request = undefined;
+  }
+
+  function useBook(message = '') {
+    live = false;
+    stopRequest();
+    display(stanzas[book][history.length]);
+    mode.hidden = attempts >= 2;
+    mode.textContent = message && attempts === 1 ? 'Retry live AI' : 'Use live AI';
+    notice.textContent = message || 'Live mode sends your poem to OpenAI for suggestions.';
+  }
+
+  async function useLive() {
+    if (complete() || attempts >= 2 || request) return;
+    attempts++;
+    live = true;
+    const controller = new AbortController();
+    request = controller;
+    mode.textContent = 'Use written lines';
+    notice.textContent = 'Waiting for three new lines…';
+    display(null);
+    try {
+      const lines = await window.Poetry.phrases(poem(), controller.signal);
+      if (request !== controller) return;
+      if (!Array.isArray(lines) || lines.length !== 3 || !lines.every(validLine)) throw new Error();
+      display(lines);
+      notice.textContent = 'Live AI is on. Each new line is sent with the poem.';
+    } catch (error) {
+      if (request !== controller) return;
+      const reason = error?.code && error.message ? error.message : 'Live suggestions are unavailable.';
+      useBook(reason + ' You can keep playing with written lines.');
+    } finally {
+      if (request === controller) request = undefined;
     }
+  }
 
-    // Hide user input container
-    document.getElementById('user-input-container').style.display = 'none';
-
-    // Handle the player's own phrase
-    handlePlayerChoice(userPhrase, 3, darkSelfChoice(playerChoices)); // Index 3 represents user's own phrase
-
-    // Clear the input field
-    userPhraseInput.value = '';
-}
-
-function handlePlayerChoice(selectedPhrase, playerChoiceIndex, darkChoiceIndex) {
-    if (round >= maxRounds) return;
-
-    // Hide choices and user input
-    document.getElementById('choices').innerHTML = '';
-    document.getElementById('user-input-container').style.display = 'none';
-
-    // Add the selected phrase to the poem
-    poemLines.push(selectedPhrase);
-    updatePoemDisplay();
-
-    // Determine if the guess was correct
-    const isCorrectGuess = playerChoiceIndex === darkChoiceIndex;
-
-    // Display the results
-    displayChoiceResults(isCorrectGuess);
-
-    // Update the decision graph
-    updateDecisionGraph(isCorrectGuess);
-
-    // Push the player's choice index to playerChoices
-    playerChoices.push(playerChoiceIndex);
-
-    // Update sequence counts with the new data
-    updateSequenceCounts(playerChoices);
-
-    // Update results
-    results.push(isCorrectGuess ? 'Correct Guess' : 'Incorrect Guess');
-
-    // Increment round
-    round++;
-
-    // Update the round counter and success rate
-    updateRoundCounter();
-
-    // Check for game-ending condition
-    if (round >= maxRounds) {
-        endGame();
-        return;
-    }
-
-    // Fetch and display the next set of phrases
-    fetchAndDisplayPhrases(poemLines, round + 1);
-}
-
-function updatePoemDisplay() {
-    const poemElement = document.getElementById('poem');
-    poemElement.innerText = poemLines.join('\n');
-}
-
-function displayChoiceResults(isCorrectGuess) {
-    document.getElementById('dark-self-response').innerText = `Dark Self ${isCorrectGuess ? 'guessed your selection correctly!' : 'failed to predict your choice.'}`;
-    const feedback = isCorrectGuess
-        ? 'Dark Self predicted your choice.'
-        : 'Dark Self failed to predict your choice.';
-    document.getElementById('feedback').innerText = feedback;
-}
-
-function updateDecisionGraph(isCorrectGuess) {
-    const decisionGraph = document.getElementById('decision-graph');
-    const node = document.createElement('div');
-    node.classList.add('decision-node');
-    node.classList.add(isCorrectGuess ? 'correct-guess' : 'incorrect-guess');
-    decisionGraph.appendChild(node);
-}
-
-function updateRoundCounter() {
-    const successRate = calculateSuccessRate();
-    const successRatePercentage = (successRate * 100).toFixed(2);
-    document.getElementById('round-counter').innerText =
-        `Line: ${round} / ${maxRounds} | Dark Self Success Rate: ${successRatePercentage}%`;
-
-    // Update the dynamic image based on the success rate percentage
-    updateImage(successRate);
-
-    // Update background color based on success rate
-    let rate = successRate * 100; // Convert to percentage
-    if (rate > 70) rate = 70; // Cap at 70%
-    if (rate < 0) rate = 0; // Minimum at 0%
-    const hue = 120 * (1 - rate / 70); // Map 0-70% to 120-0 degrees
-
-    // Set the background color of the body using HSL
-    document.body.style.backgroundColor = `hsl(${hue}, 100%, 22%)`;
-}
-
-function calculateSuccessRate() {
-    if (round === 0) return 0;
-    const correctGuesses = results.filter(result => result === 'Correct Guess').length;
-    return correctGuesses / round;
-}
-
-function endGame() {
-    const successRate = calculateSuccessRate();
-    const successRatePercentage = (successRate * 100).toFixed(2);
-    const feedback = `Your poem is complete!\nFinal Dark Self success rate: ${successRatePercentage}%`;
-    document.getElementById('feedback').innerText = feedback;
-    document.getElementById('choices').innerHTML = ''; // Remove choice buttons
-    restartButton.style.display = 'inline-block';
-}
-
-function restartGame() {
-    restartButton.style.display = 'none';
-    initializeGame();
-}
-
-function darkSelfChoice(playerChoices) {
-    const optionsCount = 4; // Three phrases plus the user's own input
-    if (playerChoices.length < sequenceLength) {
-        // Not enough data, make a random guess
-        return Math.floor(Math.random() * optionsCount); // Random index between 0 and 3
-    }
-
-    const lastSequence = playerChoices.slice(-sequenceLength).join('');
-
-    if (sequenceCounts[lastSequence]) {
-        // Predict the most frequent next choice after this sequence
-        const counts = sequenceCounts[lastSequence];
-        let maxCount = -1;
-        let predictedIndex = 0;
-        for (let i = 0; i < optionsCount; i++) {
-            if (counts[i] > maxCount) {
-                maxCount = counts[i];
-                predictedIndex = i;
-            }
-        }
-        return predictedIndex;
+  function choose(pick, line) {
+    if (complete() || !validLine(line)) return;
+    stopRequest();
+    history.push({line, pick, guess});
+    input.value = '';
+    appendLine(line);
+    attempts = 0;
+    // Commit once per line, before showing any options, including custom text.
+    guess = complete() ? null : predict();
+    remember();
+    updateProgress();
+    if (complete()) {
+      $('copy').focus();
+    } else if (live) {
+      useLive();
     } else {
-        // If sequence not seen before, make a random guess
-        return Math.floor(Math.random() * optionsCount);
+      useBook();
     }
-}
+  }
 
-function updateSequenceCounts(playerChoices) {
-    const optionsCount = 4; // Updated to reflect the new option
-    if (playerChoices.length <= sequenceLength) return;
+  buttons.forEach((button, i) => button.addEventListener('click', () => {
+    if (!button.disabled) choose(i, button.lastElementChild.textContent);
+  }));
+  $('own').addEventListener('submit', event => {
+    event.preventDefault();
+    choose(3, input.value.trim());
+  });
+  mode.addEventListener('click', () => live ? useBook() : useLive());
 
-    const sequence = playerChoices.slice(-sequenceLength - 1, -1).join('');
-    const nextChoiceIndex = playerChoices[playerChoices.length - 1];
-
-    if (!sequenceCounts[sequence]) {
-        sequenceCounts[sequence] = {};
-        for (let i = 0; i < optionsCount; i++) {
-            sequenceCounts[sequence][i] = 0;
-        }
+  function startOver() {
+    stopRequest();
+    history = [];
+    attempts = 0;
+    guess = predict();
+    book = (book + 1) % stanzas.length;
+    input.value = '';
+    $('poem').replaceChildren();
+    $('copied').textContent = '';
+    remember();
+    updateProgress();
+    useBook();
+    buttons[0].focus();
+  }
+  restart.addEventListener('click', () => {
+    if (complete()) startOver();
+    else {
+      dialog.returnValue = 'keep';
+      dialog.showModal();
     }
-    sequenceCounts[sequence][nextChoiceIndex]++;
-}
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.returnValue === 'discard') startOver();
+  });
 
-function updateImage(percentage) {
-    const image = document.getElementById('dynamic-image');
-
-    const successRatePercentage = percentage * 100;
-
-    if (successRatePercentage >= 60 && successRatePercentage <= 70) {
-        image.src = 'images/demon.png'; // Image path for the demon
-        image.alt = 'demon';
-        image.style.display = 'block';
-    } else if (successRatePercentage >= 0 && successRatePercentage <= 40) {
-        image.src = 'images/angel.png'; // Image path for the angel
-        image.alt = 'angel';
-        image.style.display = 'block';
-    } else if (successRatePercentage >= 41 && successRatePercentage <= 59) {
-        image.src = 'images/neutral.png'; // Image path for neutral
-        image.alt = 'neutral';
-        image.style.display = 'block';
-    } else {
-        image.style.display = 'none';
+  $('copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(poem().join('\n'));
+      $('copied').textContent = 'Copied';
+    } catch {
+      $('copied').textContent = 'Select the poem to copy it manually.';
     }
-}
+  });
+
+  const audio = $('background-music');
+  const music = $('music-control');
+  audio.volume = 0.45;
+  music.addEventListener('click', async () => {
+    if (!audio.paused) {
+      audio.pause();
+      music.textContent = 'Play music';
+      return;
+    }
+    try {
+      await audio.play();
+      music.textContent = 'Pause music';
+    } catch {
+      music.textContent = 'Retry music';
+    }
+  });
+
+  resume();
+  if (!complete() && guess === undefined) guess = predict();
+  updateProgress();
+  if (!complete()) useBook();
+})();

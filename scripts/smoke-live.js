@@ -44,21 +44,32 @@ assert.equal((await request('/')).status, 200);
 console.log('CORS and malformed-input regression OK');
 
 if (process.env.RUN_AI === '1') {
-  const response = await request('/generate-poem', { input: 'A quiet sunrise over Scottish hills' });
-  assert.equal(response.status, 200, 'Live poem request failed');
-  const { poem, encryptedWordIndices } = await response.json();
-  assert.ok(typeof poem === 'string' && poem.trim().length > 0);
-  const tokens = poem.match(/[\w'']+|[.,!?;"]/g) || [];
-  assert.ok(Array.isArray(encryptedWordIndices));
-  for (const index of encryptedWordIndices) {
-    assert.ok(Number.isInteger(index) && index >= 0 && index < tokens.length);
+  // Probe both routes once. Only a confirmed account quota outage on both
+  // routes can use the collection fallback. Other failures block promotion.
+  const [verse, lines] = await Promise.all([
+    request('/generate-poem', { input: 'A quiet sunrise over Scottish hills' }),
+    request('/api/generatePhrases', { poemSoFar: ['The morning gathers over hills'], lineNumber: 2 }),
+  ]);
+  const [first, second] = await Promise.all([verse.json(), lines.json()]);
+  console.log('Poem and phrase HTTP statuses:', verse.status, lines.status);
+  if (process.env.ALLOW_POETRY_QUOTA_OUTAGE === '1' &&
+      verse.status === 503 && first.code === 'quota' &&
+      lines.status === 503 && second.code === 'quota') {
+    console.warn('::warning::Both live poetry features unavailable (insufficient quota). The written collections remain playable.');
+  } else {
+    assert.equal(verse.status, 200, 'Live poem request failed');
+    const { poem, encryptedWordIndices } = first;
+    assert.ok(typeof poem === 'string' && poem.trim().length > 0);
+    const tokens = poem.match(/[\w']+|[.,!?;"]/g) || [];
+    assert.ok(Array.isArray(encryptedWordIndices) && encryptedWordIndices.length >= 3);
+    for (const index of encryptedWordIndices) {
+      assert.ok(Number.isInteger(index) && index >= 0 && index < tokens.length);
+    }
+    assert.equal(lines.status, 200, 'Live phrase request failed');
+    assert.equal(second.phrases.length, 3);
+    assert.ok(second.phrases.every(line => typeof line === 'string' && line.trim()));
+    console.log('Both live AI features OK');
   }
-  const phrasesResponse = await request('/api/generatePhrases', { poemSoFar: ['The morning gathers over hills'], lineNumber: 2 });
-  assert.equal(phrasesResponse.status, 200, 'Live phrase request failed');
-  const { phrases } = await phrasesResponse.json();
-  assert.equal(phrases.length, 3);
-  assert.ok(phrases.every(line => typeof line === 'string' && line.trim()));
-  console.log('Both live AI features OK');
 }
 
 function waitFor(socket, name, predicate = () => true) {

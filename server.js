@@ -4,6 +4,7 @@ import cors from 'cors';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import OpenAI from 'openai';
+import { createPoetryHandlers } from './poetry-api.js';
 import { createRoomManager } from './game-of-life/server-rooms.js';
 
 const app        = express();
@@ -21,29 +22,12 @@ const io = new Server(httpServer, {
 });
 
 app.use(cors({ origin: ALLOWED_ORIGINS }));
-app.use(express.json());
-
-let openai = null;
-function getOpenAI() {
-  if (!openai) openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-  return openai;
-}
-
-// ── Poem tokeniser (mirrors frontend so indices line up) ──────────────────────
-
-function tokenise(poem) {
-  return poem.match(/[\w'']+|[.,!?;"]/g) || [];
-}
-
-function pickEncryptedIndices(tokens) {
-  const candidates = [];
-  tokens.forEach((token, i) => {
-    if (/^[\w'']+$/.test(token) && token.length > 3) candidates.push(i);
-  });
-  const shuffled = candidates.sort(() => Math.random() - 0.5);
-  const count    = Math.min(Math.max(Math.floor(candidates.length * 0.25), 3), 10);
-  return shuffled.slice(0, count).sort((a, b) => a - b);
-}
+app.use(express.json({ limit: '12kb' }));
+app.use((err, _req, res, _next) => {
+  // Do not pass syntax errors containing the request body to Express's logger.
+  const status = err.status === 413 ? 413 : 400;
+  res.status(status).json({ code: 'invalid_input', error: 'Invalid or oversized JSON.' });
+});
 
 // ── HTTP routes ───────────────────────────────────────────────────────────────
 
@@ -52,81 +36,17 @@ app.get('/', (_req, res) => {
     node: process.version, version: process.env.GAE_VERSION || 'local' });
 });
 
-app.post('/generate-poem', async (req, res) => {
-  const { input } = req.body || {};
-  if (typeof input !== 'string' || !input.trim() || input.length > 4000) {
-    return res.status(400).json({ error: 'Missing or invalid input.' });
-  }
-
-  try {
-    const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You are a poet. Write a short poem (4–8 lines) based on the theme given by the user. ' +
-            'Return only the poem text — no title, no quotation marks, no extra commentary.',
-        },
-        { role: 'user', content: input },
-      ],
-      temperature: 0.9,
-    });
-
-    const poem                = completion.choices[0].message.content.trim();
-    const tokens              = tokenise(poem);
-    const encryptedWordIndices = pickEncryptedIndices(tokens);
-
-    res.json({ poem, encryptedWordIndices });
-  } catch (err) {
-    console.error('OpenAI error:', err.message);
-    res.status(500).json({ error: 'Failed to generate poem.' });
-  }
+const poetry = createPoetryHandlers({
+  createClient: options => new OpenAI(options),
 });
-
-app.post('/api/generatePhrases', async (req, res) => {
-  const { poemSoFar = [], lineNumber = 1 } = req.body || {};
-  if (!Array.isArray(poemSoFar) || poemSoFar.length > 64 ||
-      poemSoFar.some(line => typeof line !== 'string' || line.length > 4000) ||
-      !Number.isInteger(lineNumber) || lineNumber < 1 || lineNumber > 64) {
-    return res.status(400).json({ error: 'Invalid poem or line number.' });
+function checkOrigin(req, res, next) {
+  if (req.headers.origin && !ALLOWED_ORIGINS.includes(req.headers.origin)) {
+    return res.status(403).json({ code: 'origin', error: 'Open this game on ignasz.uk.' });
   }
-
-  try {
-    const context = poemSoFar.length > 0
-      ? `The poem so far:\n${poemSoFar.join('\n')}\n\nNow generate options for line ${lineNumber}.`
-      : 'Generate options for the opening line of a poem.';
-
-    const completion = await getOpenAI().chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You are a poet. Given a poem in progress, generate exactly 3 distinct short lines (5–10 words each) ' +
-            'that could naturally continue it. Each line should have a different tone or direction. ' +
-            'Return ONLY a JSON object in this exact format: { "phrases": ["line one", "line two", "line three"] }',
-        },
-        { role: 'user', content: context },
-      ],
-      temperature: 0.9,
-      response_format: { type: 'json_object' },
-    });
-
-    const parsed  = JSON.parse(completion.choices[0].message.content);
-    const phrases = parsed.phrases;
-
-    if (!Array.isArray(phrases) || phrases.length < 3 ||
-        phrases.slice(0, 3).some(line => typeof line !== 'string' || !line.trim())) {
-      return res.status(500).json({ error: 'Unexpected response format from AI.' });
-    }
-
-    res.json({ phrases: phrases.slice(0, 3) });
-  } catch (err) {
-    console.error('OpenAI error:', err.message);
-    res.status(500).json({ error: 'Failed to generate phrases.' });
-  }
-});
+  next();
+}
+app.post('/generate-poem', checkOrigin, poetry.poem);
+app.post('/api/generatePhrases', checkOrigin, poetry.phrases);
 
 // ── Socket.io — Game of Life rooms ────────────────────────────────────────────
 

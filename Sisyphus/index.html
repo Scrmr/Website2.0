@@ -1,41 +1,87 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <!-- Meta tags and other head elements -->
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cryptic Poem Game</title>
-    <link rel="stylesheet" href="styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0c">
+  <meta name="description" content="Compose eight lines of a poem while your Dark Self tries to predict your choices.">
+  <title>Sisyphus — IgnasZ</title>
+  <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../poetry.js"></script>
+  <script defer src="game.js"></script>
 </head>
 <body>
-    <div id="game-container">
-        <h1>Cryptic Poem Game</h1>
-        <!-- Dynamic Image (if used) -->
-        <img id="dynamic-image" src="" alt="" style="display: none;">
-        <!-- Poem Display -->
-        <div id="poem"></div>
-        <!-- Choices -->
-        <div id="choices"></div>
-        <!-- User Input -->
-        <div id="user-input-container">
-            <input type="text" id="user-phrase-input" placeholder="Enter your own phrase">
-            <button id="submit-user-phrase">Submit</button>
+  <header><a href="../" aria-label="IgnasZ home">IZ</a></header>
+
+  <main>
+    <section class="verse" aria-labelledby="title">
+      <div class="engraving" aria-hidden="true"></div>
+      <h1 id="title">Sisyphus</h1>
+      <p id="intro">Choose a line or write your own. Can you finish an eight-line poem and keep your Dark Self from predicting your choices?</p>
+      <div id="poem" aria-live="polite" aria-relevant="additions"></div>
+    </section>
+
+    <section class="game" aria-label="Compose a poem">
+      <div class="progress">
+        <h2 id="round-counter">Line 1 of 8</h2>
+        <ol id="decision-graph" aria-label="Prediction history"></ol>
+      </div>
+
+      <div id="play">
+        <div id="choices" aria-label="Suggested lines" role="group">
+          <button type="button" class="phrase"><span>I</span><span></span></button>
+          <button type="button" class="phrase"><span>II</span><span></span></button>
+          <button type="button" class="phrase"><span>III</span><span></span></button>
         </div>
-        <!-- Feedback and Dark Self Response -->
-        <div id="feedback"></div>
-        <div id="dark-self-response"></div>
-        <div id="round-counter"></div>
-        <div id="decision-graph"></div>
-        <!-- Restart Button -->
-        <button id="restart-button" style="display: none;">Restart Game</button>
-        <!-- Music Control -->
-        <button id="music-control" class="music-button">Mute Music</button>
-        <!-- Background Music -->
-        <audio id="background-music" loop autoplay>
-            <source src="music/background-music.mp3" type="audio/mpeg">
-            Your browser does not support the audio element.
-        </audio>
-    </div>
-    <script src="game.js"></script>
+        <form id="own">
+          <label for="user-phrase-input">IV</label>
+          <input id="user-phrase-input" type="text" aria-label="Write your own line" placeholder="Write your own line" maxlength="160" required pattern=".*\S.*" title="Write at least one word." autocomplete="off">
+          <button type="submit" aria-label="Add your line" title="Add your line">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <div class="shadow">
+        <svg width="32" height="22" viewBox="0 0 36 24" aria-hidden="true">
+          <path d="M1 12Q18 -7 35 12Q18 31 1 12Z"/><circle cx="18" cy="12" r="6"/>
+          <circle id="pupil" cx="18" cy="12" r="2" fill="currentColor"/>
+        </svg>
+        <div role="status"><h2 id="score">Dark Self</h2><p id="feedback"></p></div>
+      </div>
+
+      <div id="source">
+        <button id="mode" type="button">Use live AI</button>
+        <span id="notice" role="status"></span>
+      </div>
+      <div id="finale" hidden>
+        <table>
+          <caption>Choices by line</caption>
+          <thead><tr><th scope="col">Line</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">You</th></tr>
+            <tr><th scope="row">Dark Self</th></tr>
+          </tbody>
+        </table>
+        <button type="button" id="copy">Copy poem</button>
+        <span role="status" id="copied"></span>
+      </div>
+      <noscript>Please enable JavaScript to play Sisyphus.</noscript>
+      <div class="tools">
+        <button type="button" id="music-control">Play music</button>
+        <button type="button" id="restart-button" hidden>Start over</button>
+      </div>
+      <audio preload="none" id="background-music" loop src="music/background-music.mp3"></audio>
+    </section>
+  </main>
+
+  <dialog aria-labelledby="restart-title">
+    <form method="dialog">
+      <h2 id="restart-title">Discard this poem?</h2>
+      <button value="keep" autofocus>Keep writing</button>
+      <button value="discard">Start over</button>
+    </form>
+  </dialog>
 </body>
 </html>
