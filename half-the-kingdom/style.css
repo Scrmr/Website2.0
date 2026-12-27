@@ -1210,9 +1210,15 @@ h1,h2,h3,p {
   .map-frame {
     padding:2px;
   }
-  .table[data-mode=practice] .progress-panel,.table[data-mode=playing] .progress-panel {
+  .table[data-mode=practice] .progress-panel,.table[data-mode=playing] .progress-panel,.table[data-mode=turnlink] .progress-panel {
     display:none;
   }
+  .house-copy strong span,.map-heading .eyebrow { display:none }
+  .house-copy small { line-height:1.12 }
+  .map-heading { margin-bottom:7px }
+  .table { padding-top:11px; gap:10px }
+  .game-column { gap:9px }
+  .house { min-height:50px }
 }
 
 @media(max-width:365px) {
@@ -1316,10 +1322,15 @@ h1,h2,h3,p {
   .turn-content p:not(.pitch) { font-size:.9rem; line-height:1.4 }
 }
 @media(max-width:380px) {
-  .legend { justify-content:flex-start; gap:4px 10px }
+  .legend { gap:4px; font-size:.66rem }
+  .legend svg { width:17px }
   .house-copy small { font-size:.63rem }
   .house-score { font-size:1.15rem }
   .house { gap:4px }
   .score-delta { font-size:.63rem }
   .house-copy strong { font-size:.84rem }
+}
+@media(max-width:345px) {
+  .legend { display:grid; grid-template-columns:repeat(3,1fr); gap:2px 6px }
+  .house .crest { display:none }
 }
