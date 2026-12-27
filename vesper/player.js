@@ -35,18 +35,20 @@
   }
 
   const build = './Build/Vesper';
+  const version = '0.8.0';
+  const asset = suffix => build + suffix + '?v=' + version;
   const loader = document.createElement('script');
-  loader.src = build + '.loader.js';
+  loader.src = asset('.loader.js');
   loader.onerror = () => unavailable('Vesper couldn’t load. Check your connection and try again.');
   loader.onload = async () => {
     try {
       await createUnityInstance(canvas, {
-        dataUrl: build + '.data.unityweb',
-        frameworkUrl: build + '.framework.js.unityweb',
-        codeUrl: build + '.wasm.unityweb',
+        dataUrl: asset('.data.unityweb'),
+        frameworkUrl: asset('.framework.js.unityweb'),
+        codeUrl: asset('.wasm.unityweb'),
         companyName: 'Vesper Preview',
         productName: 'Vesper',
-        productVersion: '0.7.0',
+        productVersion: version,
         autoSyncPersistentDataPath: true,
         devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         showBanner: (message, type) => {
