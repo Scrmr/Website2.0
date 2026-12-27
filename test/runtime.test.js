@@ -29,7 +29,7 @@ before(async () => {
     res.writeHead(response.status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(response.status === 200
       ? { choices: [{ message: { content: response.content } }] }
-      : { error: { message: 'Mock upstream rejected request', type: 'invalid_request_error' } }));
+      : { error: { message: 'Mock upstream rejected request', type: 'invalid_request_error', code: response.code } }));
   });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
@@ -144,7 +144,7 @@ test('backend health and allowed-origin CORS preflight', async () => {
 
 test('invalid poem input returns 400 without calling the SDK', async () => {
   const previous = requests.length;
-  for (const input of [undefined, '', 42]) {
+  for (const input of [undefined, '', '    ', 42, 'x'.repeat(241)]) {
     assert.equal((await post('/generate-poem', { input })).status, 400);
   }
   assert.equal(requests.length, previous);
@@ -162,7 +162,11 @@ test('poem generation uses the real SDK and returns valid encrypted indices', as
   assert.deepEqual(indices, [...indices].sort((a, b) => a - b));
   for (const index of indices) assert.ok(Number.isInteger(index) && tokens[index]?.length > 3);
   assert.equal(requests.at(-1).path, '/v1/chat/completions');
-  assert.equal(requests.at(-1).body.model, 'gpt-4o-mini');
+  const payload = requests.at(-1).body;
+  assert.equal(payload.model, 'gpt-6-luna');
+  assert.equal(payload.reasoning_effort, 'none');
+  assert.equal(payload.max_completion_tokens, 256);
+  assert.equal(payload.store, false);
 });
 
 test('phrase generation covers opening and continuation requests', async () => {
@@ -172,7 +176,9 @@ test('phrase generation covers opening and continuation requests', async () => {
     const response = await post('/api/generatePhrases', { poemSoFar, lineNumber: 2 });
     assert.equal(response.status, 200);
     assert.deepEqual(response.body.phrases, phrases);
-    assert.deepEqual(requests.at(-1).body.response_format, { type: 'json_object' });
+    const format = requests.at(-1).body.response_format;
+    assert.equal(format.type, 'json_schema');
+    assert.equal(format.json_schema.strict, true);
   }
   assert.match(requests.at(-1).body.messages[1].content, /An earlier line/);
 });
@@ -184,7 +190,10 @@ test('malformed phrase requests return 400 and leave the server running', async 
     { poemSoFar: null, lineNumber: 1 },
     { poemSoFar: [null], lineNumber: 1 },
     { poemSoFar: ['x'.repeat(4001)], lineNumber: 1 },
-    { poemSoFar: Array(65).fill('line'), lineNumber: 1 },
+    { poemSoFar: Array(8).fill('line'), lineNumber: 8 },
+    { poemSoFar: ['line\nbreak'], lineNumber: 2 },
+    { poemSoFar: ['x'.repeat(201)], lineNumber: 2 },
+    { poemSoFar: [], lineNumber: 9 },
     { poemSoFar: [], lineNumber: 0 },
     { poemSoFar: [], lineNumber: '1' },
   ]) assert.equal((await post('/api/generatePhrases', body)).status, 400);
@@ -194,10 +203,11 @@ test('malformed phrase requests return 400 and leave the server running', async 
 
 test('malformed AI JSON and too few phrases return controlled errors', async () => {
   for (const content of ['not JSON', '{"phrases":["Only one"]}',
-    '{"phrases":["one",null,"three"]}', '{"phrases":["one"," ","three"]}']) {
+    '{"phrases":["one","ONE","three"]}', '{"phrases":["one",null,"three"]}', '{"phrases":["one"," ","three"]}']) {
     reply = { status: 200, content };
     const response = await post('/api/generatePhrases', { poemSoFar: [], lineNumber: 1 });
-    assert.equal(response.status, 500);
+    assert.equal(response.status, 502);
+    assert.equal(response.body.code, 'invalid_output');
     assert.equal(typeof response.body.error, 'string');
   }
 });
@@ -209,10 +219,51 @@ test('upstream authentication failure is handled by both AI routes', async () =>
     ['/api/generatePhrases', { poemSoFar: [], lineNumber: 1 }],
   ]) {
     const response = await post(path, body);
-    assert.equal(response.status, 500);
+    assert.equal(response.status, 503);
+    assert.equal(response.body.code, 'unavailable');
     assert.equal(typeof response.body.error, 'string');
   }
   assert.equal((await fetch(baseURL)).status, 200);
+});
+
+test('upstream quota failures do not retry or leak the provider message', async () => {
+  const previous = requests.length;
+  reply = { status: 429, code: 'insufficient_quota' };
+  const response = await post('/generate-poem', { input: 'Generate a poem about: Morning' });
+  assert.equal(requests.length, previous + 1);
+  assert.equal(requests.at(-1).body.messages[1].content, 'Morning');
+  assert.equal(response.status, 503);
+  assert.equal(response.body.code, 'quota');
+  assert.doesNotMatch(JSON.stringify(response.body) + logs, /Mock upstream rejected request/);
+});
+
+test('release checks distinguish an account quota outage from a broken live integration', async () => {
+  const check = () => promisify(execFile)(process.execPath, ['scripts/smoke-live.js'], {
+    env: { BASE_URL: baseURL, EXPECTED_VERSION: 'local', RUN_AI: '1', ALLOW_POETRY_QUOTA_OUTAGE: '1' },
+    timeout: 20000,
+  });
+  reply = { status: 429, code: 'insufficient_quota' };
+  const { stdout, stderr } = await check();
+  assert.match(stderr, /insufficient quota/);
+  assert.doesNotMatch(stdout, /Both live AI features OK/);
+  assert.match(stdout, /Multiplayer hex over polling OK/);
+  reply = { status: 401, code: 'invalid_api_key' };
+  await assert.rejects(check, /Live poem request failed/);
+});
+
+test('rejected browser origins and malformed JSON do not call the provider', async () => {
+  const previous = requests.length;
+  const postRaw = (origin, body) => fetch(baseURL + '/generate-poem', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body,
+  });
+  const blocked = await postRaw('https://untrusted.invalid', '{"input":"Morning"}');
+  assert.equal(blocked.status, 403);
+  const malformed = await postRaw('https://ignasz.uk', '{"input":broken}');
+  assert.equal(malformed.status, 400);
+  assert.equal((await malformed.json()).code, 'invalid_input');
+  const oversized = await postRaw('https://ignasz.uk', JSON.stringify({ input: 'x'.repeat(13000) }));
+  assert.equal(oversized.status, 413);
+  assert.equal(requests.length, previous);
 });
 
 for (const transport of ['polling', 'websocket']) {

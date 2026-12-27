@@ -1,167 +1,61 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Caesar's Poem — IgnasZ</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
-    <style>
-        *, *::before, *::after { box-sizing: border-box; }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #0a0a0a;
-            color: #e0e0e0;
-            min-height: 100vh;
-        }
-
-        /* ── Top bar ── */
-        .topbar {
-            background: #0a0a0a;
-            border-bottom: 1px solid #1e1e1e;
-            padding: 12px 20px;
-        }
-        .topbar a { color: #888; text-decoration: none; font-size: 0.85rem; }
-        .topbar a:hover { color: #e0e0e0; }
-
-        /* ── Layout ── */
-        .main-content { max-width: 720px; margin: 0 auto; padding: 32px 20px 60px; }
-        h1 { font-size: 1.6rem; margin-bottom: 8px; }
-        .lead { color: #888; font-size: 0.9rem; }
-
-        /* ── Input ── */
-        textarea.form-control {
-            background: #111;
-            border: 1px solid #2a2a2a;
-            color: #e0e0e0;
-            border-radius: 8px;
-        }
-        textarea.form-control:focus {
-            background: #111;
-            border-color: #444;
-            color: #e0e0e0;
-            box-shadow: none;
-        }
-        .input-group-text {
-            background: #1a1a1a;
-            border: 1px solid #2a2a2a;
-            color: #aaa;
-            font-size: 0.9rem;
-        }
-        .btn-primary {
-            background: #333;
-            border-color: #444;
-            color: #e0e0e0;
-            border-radius: 8px;
-        }
-        .btn-primary:hover:not(:disabled) { background: #444; border-color: #555; }
-        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
-        /* ── Poem ── */
-        #poem-container {
-            margin-top: 24px;
-            line-height: 2.4;
-            font-size: 1.05rem;
-            min-height: 60px;
-        }
-
-        /* Encrypted word — shown scrambled, clickable */
-        .encrypted {
-            background: #1e3a5f;
-            color: #7bb8f5;
-            border-radius: 4px;
-            padding: 1px 5px;
-            cursor: pointer;
-            border-bottom: 2px dashed #7bb8f5;
-            transition: background 0.15s;
-            font-family: monospace;
-        }
-        .encrypted:hover { background: #2a5080; }
-
-        /* Wrong guess flash */
-        .wrong {
-            background: #5f1e1e !important;
-            color: #f57b7b !important;
-            border-bottom-color: #f57b7b !important;
-        }
-
-        /* Correctly solved word */
-        .solved {
-            background: #1a3d2b;
-            color: #6fcf97;
-            border-radius: 4px;
-            padding: 1px 5px;
-        }
-
-        /* Revealed after running out of guesses */
-        .revealed {
-            background: #2a2a2a;
-            color: #888;
-            border-radius: 4px;
-            padding: 1px 5px;
-            text-decoration: line-through;
-        }
-
-        /* ── Guess tracker ── */
-        .guess-tracker {
-            margin-top: 20px;
-            font-size: 0.88rem;
-            color: #aaa;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .guess-tracker.low { color: #f57b7b; }
-
-        .tracker-label { margin-right: 4px; }
-
-        .pip {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-        }
-        .pip-on  { background: #7bb8f5; }
-        .pip-off { background: #2a2a2a; border: 1px solid #444; }
-        .guess-tracker.low .pip-on { background: #f57b7b; }
-
-        .tracker-win  { color: #6fcf97; font-weight: 600; }
-        .tracker-loss { color: #f57b7b; }
-
-        kbd { background: #1a1a1a; color: #aaa; border: 1px solid #333; }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0c">
+  <title>Caesar’s Poem — IgnasZ</title>
+  <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../poetry.js"></script>
+  <script defer src="script.js"></script>
 </head>
 <body>
-    <div class="topbar">
-        <a href="../index.html">← IgnasZ</a>
+  <header><a class="home" href="../" aria-label="IgnasZ home">IZ</a></header>
+  <main>
+    <div class="intro">
+      <div class="portrait" aria-hidden="true"></div>
+      <h1>Caesar’s Poem</h1>
+      <p>Select a word in gold and guess what it was before Caesar changed it.</p>
     </div>
 
-    <div class="main-content">
-        <h1>Caesar's Poem</h1>
-        <p class="lead">Generate a poem, then click the highlighted words to decrypt them. You have 10 guesses.</p>
-        <p style="color:#555;font-size:0.85rem;"><kbd>A B C D E F G H I J K L M N O P Q R S T U V W X Y Z</kbd></p>
-
-        <div class="input-group mb-3">
-            <span class="input-group-text" id="input-prefix">Poem about:</span>
-            <textarea
-                class="form-control"
-                id="word-input"
-                placeholder="e.g. love, adventure, the sea"
-                maxlength="200"
-                aria-label="Theme input"
-                aria-describedby="input-prefix"
-                rows="2"
-            ></textarea>
+    <section aria-labelledby="source">
+      <h2 id="source" tabindex="-1"></h2>
+      <div id="poem-container"></div>
+      <div id="guess-tracker">
+        <span id="guesses"></span>
+        <span id="pips" aria-hidden="true"></span>
+      </div>
+      <form id="answer" hidden>
+        <label for="guess">Your guess for <em id="selected"></em></label>
+        <div class="row">
+          <input id="guess" type="text" autocomplete="off" autocapitalize="none"
+                 spellcheck="false" maxlength="100" required>
+          <button class="primary" type="submit">Guess</button>
+          <button class="close" id="cancel" type="button" aria-label="Cancel guess">×</button>
         </div>
-        <button id="generate-btn" class="btn btn-primary mb-2">Generate Poem</button>
+      </form>
+      <p id="feedback" role="status"></p>
+      <noscript>Enable JavaScript to play Caesar’s Poem.</noscript>
+    </section>
 
-        <div id="guess-tracker" class="guess-tracker"></div>
-        <div id="poem-container"></div>
+    <div class="actions">
+      <button id="another" type="button">Next poem <span aria-hidden="true">→</span></button>
+      <button id="custom" type="button" aria-haspopup="dialog">Choose a theme</button>
     </div>
+  </main>
 
-    <script src="script.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <dialog id="composer" aria-labelledby="composer-title">
+    <button class="close" id="dismiss" type="button" aria-label="Close">×</button>
+    <h2 id="composer-title">Choose a theme</h2>
+    <p id="information">Up to ten words. Your theme goes to OpenAI when you generate a new poem.</p>
+    <form id="theme">
+      <input id="word-input" aria-label="Poem theme" aria-describedby="information"
+             placeholder="A garden after rain" maxlength="200" autofocus required>
+      <button id="generate-btn" class="primary" type="submit">Generate poem</button>
+    </form>
+    <p id="notice" role="status"></p>
+    <button id="local" type="button">Play from the collection instead</button>
+  </dialog>
 </body>
 </html>

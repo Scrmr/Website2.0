@@ -3,6 +3,18 @@ name: Validate and deploy Node.js 24
 on:
   push:
     branches: [main]
+    # Static pages and the separate room and family services deploy independently.
+    paths:
+      - 'server.js'
+      - 'poetry-api.js'
+      - 'game-of-life/server-rooms.js'
+      - 'game-of-life/src/**'
+      - 'package*.json'
+      - 'app.yaml'
+      - '.gcloudignore'
+      - '.nvmrc'
+      - 'scripts/smoke-live.js'
+      - '.github/workflows/ci.yaml'
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -63,11 +75,12 @@ jobs:
           runtime=$(gcloud app versions describe "$VERSION_ID" --service default --format='value(runtime)')
           test "$runtime" = nodejs24
           echo "Confirmed runtime: $runtime"
-      - name: Check candidate health, live AI and multiplayer
+      - name: Check candidate health, live poetry availability and multiplayer
         env:
           BASE_URL: ${{ steps.candidate.outputs.version_url }}
           EXPECTED_VERSION: ${{ env.VERSION_ID }}
           RUN_AI: '1'
+          ALLOW_POETRY_QUOTA_OUTAGE: '1'
         run: node scripts/smoke-live.js
       - name: Check traffic has not changed concurrently
         run: |

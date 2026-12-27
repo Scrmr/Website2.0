@@ -1,261 +1,167 @@
-/* styles.css */
-
-/* Import Google Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600&display=swap');
-
-/* Apply styles to the entire body */
-body {
-    margin: 0;
-    padding: 0;
-    font-family: 'Montserrat', sans-serif;
-    background: linear-gradient(135deg, #1f1c2c, #928dab);
-    color: #fff;
-    min-height: 100vh;
-    /* Smooth Transition for Background Color Changes */
-    transition: background-color 0.5s ease-in-out;
+:root {
+  color-scheme: dark;
+  --paper: #eee9de;
+  --ash: #b3adb4;
+  --lilac: #d2b6d9;
+  --edge: #373339;
+  --serif: Georgia, 'Times New Roman', serif;
+  font: 16px/1.5 system-ui, sans-serif;
+  background: #0b0b0c;
+  color: var(--paper);
 }
 
-/* Game Container Styles */
-#game-container {
-    position: relative;
-    width: 90%;
-    max-width: 800px;
-    margin: 40px auto;
-    text-align: center;
-    background: rgba(0, 0, 0, 0.8);
-    border-radius: 15px;
-    padding: 30px 20px;
-    box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    overflow: hidden;
-}
-
-/* Heading Styles */
-#game-container h1 {
-    font-size: 2.5em;
-    margin-bottom: 20px;
-    font-weight: 600;
-    letter-spacing: 2px;
-}
-
-/* Poem Display */
-#poem {
-    margin: 20px auto;
-    padding: 20px;
-    background-color: rgba(0, 0, 0, 0.9);
-    border-radius: 10px;
-    min-height: 200px;
-    font-size: 1.2em;
-    line-height: 1.6;
-    text-align: left;
-    max-width: 600px;
-    overflow-y: auto;
-    color: #fff;
-    word-wrap: break-word;
-    white-space: pre-wrap; /* Preserve line breaks */
-    position: relative;
-}
-
-/* Phrase Buttons */
-.phrase-button {
-    padding: 15px 20px;
-    margin: 10px;
-    font-size: 1em;
-    cursor: pointer;
-    background: none;
-    color: #fff;
-    border: 2px solid #fff;
-    border-radius: 30px;
-    transition: all 0.3s ease;
-    display: inline-block;
-    width: calc(100% / 3 - 40px); /* Adjust width to fit three buttons in a row */
-}
-
-.phrase-button:hover {
-    background-color: #fff;
-    color: #000;
-}
-
-/* Choices Container */
-#choices {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    margin-top: 20px;
-}
-
-/* User Input Container */
-#user-input-container {
-    margin-top: 20px;
-    text-align: center;
-}
-
-#user-phrase-input {
-    padding: 10px;
-    width: 80%;
-    max-width: 500px;
-    font-size: 1em;
-    border: 2px solid #fff;
-    border-radius: 5px;
-    background: none;
-    color: #fff;
-    margin-right: 10px;
-}
-
-#user-phrase-input::placeholder {
-    color: rgba(255, 255, 255, 0.7);
-}
-
-#submit-user-phrase {
-    padding: 10px 20px;
-    font-size: 1em;
-    cursor: pointer;
-    background: none;
-    color: #fff;
-    border: 2px solid #fff;
-    border-radius: 30px;
-    transition: all 0.3s ease;
-}
-
-#submit-user-phrase:hover {
-    background-color: #fff;
-    color: #000;
-}
-
-/* Dark Self Response, Feedback, and Round Counter */
-#dark-self-response, #feedback, #round-counter {
-    margin: 15px 0;
-    font-size: 1.1em;
-}
-
-/* Decision Graph */
-#decision-graph {
-    margin-top: 20px;
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-}
-
-.decision-node {
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    margin: 5px;
-    background-color: #555;
-    transition: transform 0.3s ease;
-}
-
-.correct-guess {
-    background-color: #28a745;
-}
-
-.incorrect-guess {
-    background-color: #dc3545;
-}
-
-.decision-node:hover {
-    transform: scale(1.2);
-}
-
-/* Restart Button */
-#restart-button {
-    padding: 12px 24px;
-    font-size: 1em;
-    cursor: pointer;
-    background: none;
-    color: #fff;
-    border: 2px solid #fff;
-    border-radius: 30px;
-    transition: all 0.3s ease;
-    margin-top: 20px;
-}
-
-#restart-button:hover {
-    background-color: #fff;
-    color: #000;
-}
-
-/* Dynamic Image */
-#dynamic-image {
-    width: 150px;
-    margin: 20px 0;
-    display: none; /* Hide by default */
-}
-
-/* Music Control Button */
-.music-button {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-    padding: 8px 12px;
-    font-size: 0.9em;
-    cursor: pointer;
-    background: none;
-    color: #fff;
-    border: 1px solid #fff;
-    border-radius: 5px;
-    transition: all 0.3s ease;
-}
-
-.music-button:hover {
-    background-color: #fff;
-    color: #000;
-}
-
-/* Responsive Design for Smaller Screens */
-@media (max-width: 600px) {
-    #game-container {
-        width: 95%;
-        padding: 20px;
-    }
-
-    #poem {
-        font-size: 1em;
-    }
-
-    .phrase-button, #restart-button {
-        padding: 10px 20px;
-        margin: 8px;
-        font-size: 0.9em;
-        width: calc(100% - 40px); /* Stack buttons on smaller screens */
-    }
-
-    #dynamic-image {
-        width: 120px;
-    }
-}
-
-/* Background Animation */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p, ol { margin: 0; }
+body { min-height: 100svh; }
 body::before {
-    content: '';
-    position: fixed;
-    top: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background-repeat: no-repeat;
-    background-size: cover;
-    background-image: radial-gradient(circle at center, rgba(255,255,255,0.1), rgba(0,0,0,0));
-    animation: rotation 20s infinite linear;
-    z-index: -1;
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at 33% 45%, #512f52 0%, transparent 63%);
+  opacity: var(--shadow, .14);
+  transition: opacity 1.4s ease;
 }
-
-@keyframes rotation {
-    from {
-        transform: rotate(0deg);
-    }
-    to {
-        transform: rotate(360deg);
-    }
+button, input { background: none; color: inherit; border: none; font: inherit; }
+button { cursor: pointer; min-height: 44px; padding: 0; touch-action: manipulation; }
+button:disabled { cursor: default; }
+button:hover:enabled { color: var(--paper); }
+:focus-visible { outline: 2px solid var(--lilac); outline-offset: 3px; }
+svg { display: block; stroke: currentColor; stroke-width: 1.4; fill: none; }
+header { text-align: center; padding: 24px 0 0; }
+header a {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  text-decoration: none;
+  font: 26px var(--serif);
+  letter-spacing: -.08em;
+  color: inherit;
 }
-
-/* Scrollbar Styles */
-#poem::-webkit-scrollbar {
-    width: 6px;
+header a:hover { color: var(--lilac); }
+main {
+  width: min(100% - 64px, 1000px);
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(36px, 7vw, 100px);
+  min-height: calc(100svh - 68px);
+  padding: 36px 0 76px;
 }
+.verse { text-align: center; }
+.engraving {
+  width: clamp(176px, 29vh, 266px);
+  aspect-ratio: 1;
+  margin: 0 auto 18px;
+  background: url('../images/engravings.jpg') 0 0 / 300% 200% no-repeat;
+  mix-blend-mode: screen;
+  transition: width .5s ease;
+}
+h1 {
+  font: 400 clamp(3rem, 5.2vw, 4.8rem)/1.1 var(--serif);
+  letter-spacing: -.045em;
+}
+#intro { margin: 18px auto 0; max-width: 345px; font-size: .95rem; color: var(--ash); line-height: 1.7; }
+.started .engraving { width: 112px; margin-bottom: 10px; }
+.started h1 { font-size: 2.25rem; }
+#poem { font: clamp(1.1rem, 1.64vw, 1.32rem)/1.7 var(--serif); overflow-wrap: anywhere; }
+#poem:not(:empty) { margin: 24px auto 0; }
+#poem p { text-wrap: balance; }
+#poem p:last-child { animation: appear .45s ease-out; }
+@keyframes appear { from { opacity: 0; transform: translateY(3px); } }
 
-#poem::-webkit-scrollbar-thumb {
-    background-color: rgba(255, 255, 255, 0.3);
-    border-radius: 3px;
+.progress, .tools, #source { display: flex; align-items: center; gap: 16px; }
+.progress, .tools { justify-content: space-between; }
+.progress { margin-bottom: 18px; }
+h2 { font-size: .75rem; font-weight: 500; text-transform: uppercase; letter-spacing: .16em; }
+.progress h2 { color: var(--ash); }
+#decision-graph { padding: 0; display: flex; list-style: none; gap: 10px; }
+#decision-graph li {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--edge);
+}
+#decision-graph .hit { background: var(--lilac); box-shadow: 0 0 8px #c895df77; }
+#decision-graph .miss { border: 1px solid var(--paper); background: transparent; }
+#decision-graph .current { outline: 1px solid var(--lilac); outline-offset: 3px; }
+#choices { display: grid; gap: 10px; }
+.phrase, #own {
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  min-height: 62px;
+  width: 100%;
+  background: #ffffff03;
+  font: 1.16rem/1.38 var(--serif);
+  transition: border-color .2s, background .2s;
+}
+.phrase { padding: 12px 16px 12px 0; overflow-wrap: anywhere; }
+.phrase span:first-child, #own label {
+  flex: none;
+  width: 50px;
+  text-align: center;
+  font-size: .84rem;
+  color: var(--lilac);
+}
+@media (hover:hover) {
+  .phrase:enabled:hover { background: #b691de12; border-color: #8a708f; }
+}
+.phrase:disabled { color: var(--ash); }
+#own { margin-top: 10px; border-style: dashed; }
+#own:focus-within { border: 1px solid var(--lilac); }
+#own input { flex: 1; width: 0; padding: 10px 0; outline: none; }
+#own input::placeholder { color: var(--ash); font-style: italic; }
+#own button { display: grid; place-items: center; width: 50px; color: var(--lilac); }
+.shadow { display: flex; align-items: center; gap: 15px; color: var(--lilac); margin: 28px 0 14px; }
+.shadow svg { flex: none; }
+#pupil { transition: r .65s; }
+#feedback { color: var(--ash); font-size: .875rem; margin-top: 4px; }
+#source, #copied { color: var(--ash); font-size: .78rem; line-height: 1.45; }
+#source button, #copy { flex: none; font-size: .85rem; color: var(--lilac); text-decoration: underline; text-underline-offset: 4px; }
+#source button:hover, #copy:hover { color: var(--paper); }
+.tools { border-top: 1px solid var(--edge); margin-top: 14px; padding-top: 4px; font-size: .85rem; color: var(--ash); }
+table { width: 100%; margin-top: 30px; text-align: center; font-size: .84rem; border-collapse: collapse; }
+caption { text-align: left; font: 1.25rem var(--serif); margin-bottom: 12px; }
+th { font-weight: 400; }
+th:first-child { text-align: left; }
+td, th { padding: 9px 0; border-bottom: 1px solid var(--edge); }
+thead, tbody th { color: var(--ash); }
+td.hit { background: #b691de1a; color: var(--lilac); }
+#copied { padding-left: 8px; }
+dialog { color: var(--paper); background: #18161b; border: 1px solid var(--edge); border-radius: 8px; padding: 28px; }
+dialog::backdrop { background: #000b; }
+dialog h2 { font: 1.5rem var(--serif); text-transform: none; letter-spacing: 0; margin-bottom: 16px; }
+dialog button { font-size: .9rem; color: var(--lilac); }
+dialog button + button { margin-left: 22px; color: var(--ash); }
+
+@media (max-width: 760px) {
+  header { padding-top: 10px; }
+  main {
+    width: min(100% - 36px, 480px);
+    display: block;
+    padding: 12px 0 20px;
+  }
+  .verse { margin-bottom: 28px; }
+  .engraving { width: 112px; margin-bottom: 6px; }
+  h1 { font-size: 2.7rem; }
+  #intro { font-size: .87rem; margin-top: 10px; line-height: 1.5; }
+  .started .engraving { width: 66px; }
+  .started h1 { font-size: 1.8rem; }
+  #poem { line-height: 1.45; }
+  #poem:not(:empty) { margin-top: 16px; }
+  #poem p + p { margin-top: 3px; }
+  .phrase, #own { min-height: 54px; font-size: 1.06rem; }
+  .phrase span:first-child, #own label { width: 36px; }
+  .shadow { margin-top: 20px; }
+  #decision-graph { gap: 8px; }
+  .progress { margin-bottom: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

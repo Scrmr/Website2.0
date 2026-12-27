@@ -1,181 +1,178 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0c">
   <title>IgnasZ</title>
-  <!-- Non-render-blocking font load -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap"></noscript>
+  <link rel="icon" href="images/iz.svg" type="image/svg+xml">
+  <link rel="preload" href="images/engravings.jpg" as="image">
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-
+    :root {
+      color-scheme: dark;
+      background: #0b0b0c;
+      color: #efece6;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      --serif: Georgia, 'Times New Roman', serif;
+    }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: 'Inter', sans-serif;
-      background: #0a0a0a;
-      color: #e0e0e0;
       min-height: 100vh;
-    }
-
-    /* ── Header ── */
-    header {
-      padding: 52px 24px 40px;
-      text-align: center;
-    }
-    .monogram {
-      display: inline-block;
-      font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 4px;
-      text-transform: uppercase;
-      color: rgba(255,255,255,0.22);
-      margin-bottom: 28px;
-    }
-    .header-rule {
-      width: 48px;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent);
-      margin: 0 auto;
-    }
-
-    /* ── Projects section ── */
-    main {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 48px 24px 80px;
-    }
-    .section-label {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 2.5px;
-      color: #555;
-      margin: 0 0 20px;
-    }
-    .projects {
+      min-height: 100svh;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 16px;
+      align-content: center;
+      padding: 3rem 3vw max(3rem, 10svh);
+      background: radial-gradient(ellipse at 50% 42%, #151514 0%, #0b0b0c 71%);
     }
-
-    /* ── Card ── */
-    .card {
-      background: #111;
-      border: 1px solid #1c1c1c;
-      border-top: 1px solid rgba(255,255,255,0.07);
-      border-radius: 12px;
-      padding: 28px 24px;
-      text-decoration: none;
-      color: inherit;
+    h1 {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1.6rem;
+      margin: 0 0 clamp(3rem, 10vh, 7rem);
+      font: 400 2.5rem/1 var(--serif);
+      letter-spacing: -.08em;
+      color: #e5d8c2;
+    }
+    h1::before, h1::after {
+      content: '';
+      width: 4.25rem;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #75654e);
+    }
+    h1::after { transform: rotate(180deg); }
+    nav {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      width: min(100%, 84rem);
+      margin: auto;
+    }
+    a {
+      width: 20%;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
-      position: relative;
-      overflow: hidden;
-    }
-    .card::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-left: 2px solid transparent;
-      border-radius: 12px;
-      transition: border-color 0.2s;
-      pointer-events: none;
-    }
-    .card:hover {
-      border-color: #2c2c2c;
-      border-top-color: rgba(255,255,255,0.13);
-      transform: translateY(-4px);
-      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
-    }
-    .card:hover::before {
-      border-left-color: rgba(255,255,255,0.12);
-    }
-    .card-icon {
-      width: 72px;
-      height: 72px;
-      object-fit: contain;
-      border-radius: 10px;
-    }
-    .card h3 {
-      margin: 0;
-      font-size: 1.05rem;
-      font-weight: 600;
-      color: #e0e0e0;
-    }
-    .card p {
-      margin: 0;
-      font-size: 0.84rem;
-      color: #5a5a5a;
-      line-height: 1.6;
-    }
-
-    /* ── Footer ── */
-    footer {
+      align-items: center;
       text-align: center;
-      padding: 20px;
-      color: #2a2a2a;
-      font-size: 0.78rem;
-      border-top: 1px solid rgba(255,255,255,0.04);
+      padding: 1.4rem 1rem;
+      text-decoration: none;
+      color: inherit;
+      position: relative;
+      outline-offset: -2px;
     }
-
-    /* ── Mobile ── */
-    @media (max-width: 480px) {
-      header { padding: 36px 20px 28px; }
-      .projects { grid-template-columns: 1fr 1fr; }
-      .card { padding: 20px 16px; }
-      .card-icon { width: 52px; height: 52px; }
+    a + a::before {
+      position: absolute;
+      content: '';
+      left: 0;
+      inset-block: 0;
+      width: 1px;
+      background: linear-gradient(transparent, #393733 37%, #2f2d2b 74%, transparent);
+    }
+    .print {
+      display: block;
+      aspect-ratio: 1;
+      background-image: url('images/engravings.jpg');
+      background-size: 300% 200%;
+      background-position: var(--position);
+      mix-blend-mode: screen;
+      width: clamp(7.25rem, 11.6vw, 10.25rem);
+      transition: transform .38s cubic-bezier(.2,.6,.25,1), filter .3s;
+    }
+    h2 {
+      margin: 1.55rem 0 .72rem;
+      font: 400 clamp(1.24rem, 1.84vw, 1.62rem)/1.2 var(--serif);
+      letter-spacing: -.025em;
+      text-wrap: balance;
+    }
+    p {
+      margin: 0;
+      color: #aaa8a3;
+      font-size: clamp(.875rem, 1.05vw, .96rem);
+      line-height: 1.6;
+      max-width: 24ch;
+      text-wrap: balance;
+    }
+    a::after {
+      content: '→';
+      position: absolute;
+      bottom: -.8rem;
+      font: 1.2rem/1 var(--serif);
+      color: #ccb48b;
+      opacity: 0;
+      transform: translateX(-6px);
+      transition: opacity .25s, transform .25s;
+    }
+    a:focus-visible { outline: 1px solid #dbbf94; }
+    a:is(:hover, :focus-visible) .print {
+      transform: translateY(-.42rem) scale(1.045);
+      filter: brightness(1.13) drop-shadow(0 4px 15px #cbac6b24);
+    }
+    a:is(:hover, :focus-visible) h2 { color: #f5d6a5; }
+    a:is(:hover, :focus-visible)::after { opacity: 1; transform: none; }
+    @media (max-width: 65rem) {
+      body { padding-block: 3.5rem; }
+      h1 { margin-bottom: 2.5rem; }
+      nav { row-gap: 2rem; max-width: 50rem; }
+      a { width: 33.3333%; }
+      a:nth-child(4)::before { display: none; }
+      h2 { font-size: 1.4rem; margin-top: 1rem; }
+    }
+    @media (max-width: 42rem) {
+      body { padding: 2.25rem 6vw; }
+      h1 { font-size: 2rem; margin-bottom: 1.25rem; }
+      nav { display: block; max-width: 26rem; }
+      a {
+        display: grid;
+        grid-template-columns: min(22vw, 6rem) 1fr;
+        grid-template-rows: auto auto;
+        gap: .39rem 6vw;
+        text-align: left;
+        width: 100%;
+        padding: 1.25rem .25rem;
+      }
+      a + a { border-top: 1px solid #262625; }
+      .print { width: 100%; grid-row: 1 / 3; }
+      h2 { margin: 0; align-self: end; font-size: 1.375rem; }
+      p { align-self: start; max-width: 30ch; font-size: .875rem; line-height: 1.48; text-wrap: pretty; }
+      a::after, a + a::before { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .print, a::after { transition: none; }
+      a:is(:hover, :focus-visible) .print { transform: none; }
     }
   </style>
 </head>
 <body>
-
-  <header>
-    <span class="monogram">IZ</span>
-    <div class="header-rule"></div>
-  </header>
-
   <main>
-    <p class="section-label">Projects</p>
-    <div class="projects">
-
-      <a class="card" href="Sisyphus/index.html">
-        <img class="card-icon" src="Sisyphus/images/angel.png" alt="Sisyphus">
-        <h3>Sisyphus</h3>
-        <p>An interactive cryptic poem game with choices and consequences.</p>
+    <h1 aria-label="IgnasZ">IZ</h1>
+    <nav aria-label="Projects">
+      <a href="Sisyphus/index.html">
+        <span class="print" style="--position:0 0" aria-hidden="true"></span>
+        <h2>Sisyphus</h2>
+        <p>Write a poem in eight lines. Can you keep your shadow guessing?</p>
       </a>
-
-      <a class="card" href="half-the-kingdom/index.html">
-        <img class="card-icon" src="half-the-kingdom/crest.svg" alt="">
-        <h3>Half the Kingdom</h3>
-        <p>A two-player strategy game. Draw the border, let your rival choose, and connect your towns to the crown.</p>
+      <a href="half-the-kingdom/index.html">
+        <span class="print" style="--position:50% 0" aria-hidden="true"></span>
+        <h2>Half the Kingdom</h2>
+        <p>You draw the border. Your rival chooses which half to keep.</p>
       </a>
-
-      <a class="card" href="game-of-life/index.html">
-        <img class="card-icon" src="images/gofl.png" alt="Game of Life">
-        <h3>Game of Life</h3>
-        <p>Two-player Conway's Game of Life — draw cells and watch them compete.</p>
+      <a href="game-of-life/index.html">
+        <span class="print" style="--position:100% 0" aria-hidden="true"></span>
+        <h2>Game of Life</h2>
+        <p>Plant a handful of cells and watch two colonies compete.</p>
       </a>
-
-      <a class="card" href="probability/index.html">
-        <img class="card-icon" src="images/probability2.png" alt="Probability Game">
-        <h3>Probability Game</h3>
-        <p>A Markov chain and N-gram model try to predict your next move.</p>
+      <a href="probability/index.html">
+        <span class="print" style="--position:0 100%" aria-hidden="true"></span>
+        <h2>Probability Game</h2>
+        <p>Press A or D. How long can you stay unpredictable?</p>
       </a>
-
-      <a class="card" href="caesar-poem/index.html">
-        <img class="card-icon" src="images/cypherpoem.png" alt="Caesar's Poem">
-        <h3>Caesar's Poem</h3>
-        <p>Generate a poem, then decrypt the hidden words.</p>
+      <a href="caesar-poem/index.html">
+        <span class="print" style="--position:50% 100%" aria-hidden="true"></span>
+        <h2>Caesar’s Poem</h2>
+        <p>Choose a theme and decipher the hidden words in a poem.</p>
       </a>
-
-    </div>
+    </nav>
   </main>
-
-  <footer></footer>
-
 </body>
 </html>

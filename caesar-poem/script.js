@@ -1,15 +1,60 @@
-document.addEventListener('DOMContentLoaded', () => {
-  const wordInput    = document.getElementById('word-input');
-  const generateBtn  = document.getElementById('generate-btn');
-  const poemContainer = document.getElementById('poem-container');
-  const guessTracker = document.getElementById('guess-tracker');
+(() => {
+  'use strict';
 
-  const SHIFT      = 3;
+  // Poems in the collection are available without sending a request.
+  const collection = [
+    {
+      poem: "At dusk the city shuts its gates.\nA swallow slips between the bars\nand takes a thread of evening sky\nto stitch the roofs back to the stars.",
+      words: ['city', 'thread', 'stars']
+    },
+    {
+      poem: "All winter in the empty house\na single clock kept time.\nI wound it once and heard again\nyour footsteps under mine.",
+      words: ['winter', 'clock', 'footsteps']
+    },
+    {
+      poem: "A coin lies face up in the well.\nThe emperor has lost his nose.\nThe girl who threw him in for luck\nis nearly old enough to know.",
+      words: ['well', 'emperor', 'luck']
+    },
+    {
+      poem: "The lighthouse sweeps the kitchen wall\nand for a breath the cups are gold.\n\nI pour a little tea for you\nand let the second cup go cold.",
+      words: ['wall', 'gold', 'second', 'cold']
+    },
+    {
+      poem: "The map said there would be a bridge.\nThe river had a different plan.\nWe rolled our trousers to the knee\nand crossed where all the minnows ran.",
+      words: ['bridge', 'river', 'knee', 'minnows']
+    },
+    {
+      poem: "Beneath the broken temple steps\na seed has split the stone in two.\nThe gods were loud and got no further\nthan this small root was able to.",
+      words: ['temple', 'stone', 'loud', 'root']
+    },
+    {
+      poem: "An apple drops. The orchard keeps\nits silence for a little while.\n\nBeyond the hedge a child begins\nto count the seconds to the next.",
+      words: ['apple', 'silence', 'hedge', 'seconds']
+    },
+    {
+      poem: "My father taught me how to row.\nI kept the mountains in my sight.\nThe only way to leave the shore\nwas looking at it all the while.",
+      words: ['father', 'mountains', 'shore', 'looking']
+    }
+  ];
+  const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+  const SHIFT = 3;
   const MAX_GUESSES = 10;
-  let guessesLeft  = MAX_GUESSES;
-  let gameActive   = false;
-
-  // ── Cipher helpers ──────────────────────────────────────────────────────────
+  const byId = id => document.getElementById(id);
+  const container = byId('poem-container');
+  const source = byId('source');
+  const feedback = byId('feedback');
+  const answer = byId('answer');
+  const guess = byId('guess');
+  const dialog = byId('composer');
+  const theme = byId('word-input');
+  const notice = byId('notice');
+  const generate = byId('generate-btn');
+  const another = byId('another');
+  const remaining = new Map();
+  let current;
+  let guessesLeft;
+  let bookIndex = -1;
+  let request;
 
   function encryptCaesarCipher(word, shift) {
     return word.split('').map(char => {
@@ -19,139 +64,184 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('');
   }
 
-  // ── Guess tracker ────────────────────────────────────────────────────────────
+  const pips = Array.from({ length: MAX_GUESSES }, () => document.createElement('i'));
+  byId('pips').append(...pips);
 
   function updateTracker() {
-    if (!gameActive) { guessTracker.innerHTML = ''; return; }
-    const pips = Array.from({ length: MAX_GUESSES }, (_, i) =>
-      `<span class="pip ${i < guessesLeft ? 'pip-on' : 'pip-off'}"></span>`
-    ).join('');
-    guessTracker.innerHTML = `<span class="tracker-label">Guesses left:</span> ${pips}`;
-    guessTracker.className = 'guess-tracker' + (guessesLeft <= 3 ? ' low' : '');
+    pips.forEach((pip, i) => pip.classList.toggle('used', i >= guessesLeft));
+    byId('guesses').textContent = guessesLeft + (guessesLeft === 1 ? ' guess left' : ' guesses left');
   }
 
-  // ── Guess handling ───────────────────────────────────────────────────────────
+  function closeAnswer(restoreFocus = true) {
+    if (current) {
+      current.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) current.focus();
+    }
+    current = null;
+    answer.hidden = true;
+    guess.value = '';
+  }
 
-  function handleGuess(span) {
-    if (!gameActive || guessesLeft <= 0) return;
+  function selectWord(button) {
+    if (current === button) return closeAnswer();
+    closeAnswer(false);
+    current = button;
+    button.setAttribute('aria-expanded', 'true');
+    byId('selected').textContent = button.textContent;
+    answer.hidden = false;
+    feedback.textContent = '';
+    guess.focus();
+  }
 
-    const original = span.dataset.original;
-    const encrypted = span.dataset.encrypted;
-    const userGuess = prompt(`Decrypt this word:\n"${encrypted}"`);
-    if (userGuess === null) return; // cancelled
+  function reveal(button, className) {
+    const word = document.createElement('span');
+    word.className = className;
+    word.textContent = remaining.get(button);
+    button.replaceWith(word);
+    remaining.delete(button);
+  }
 
+  answer.addEventListener('submit', event => {
+    event.preventDefault();
+    const value = guess.value.trim();
+    if (!current || !value) return guess.focus();
     guessesLeft--;
-
-    if (userGuess.trim().toLowerCase() === original.toLowerCase()) {
-      span.textContent = original + ' ';
-      span.classList.replace('encrypted', 'solved');
-      span.onclick = null;
-
-      // Check if all words solved
-      if (document.querySelectorAll('.encrypted').length === 0) {
-        guessTracker.innerHTML = '<span class="tracker-win">All words decrypted!</span>';
-        gameActive = false;
-        return;
-      }
+    updateTracker();
+    const correct = value.toLowerCase() === remaining.get(current).toLowerCase();
+    feedback.classList.toggle('miss', !correct);
+    if (correct) {
+      reveal(current, 'solved');
+      closeAnswer(false);
+    }
+    if (!remaining.size || !guessesLeft) {
+      const won = !remaining.size;
+      closeAnswer(false);
+      for (const button of remaining.keys()) reveal(button, 'revealed');
+      feedback.classList.toggle('miss', !won);
+      feedback.textContent = won
+        ? 'Every word restored. The poem is yours.'
+        : 'All ten guesses used. The remaining words are revealed.';
+      another.textContent = 'Play again →';
+      another.focus();
+    } else if (correct) {
+      feedback.textContent = 'Correct. ' + byId('guesses').textContent + '.';
+      remaining.keys().next().value.focus();
     } else {
-      span.classList.add('wrong');
-      setTimeout(() => span.classList.remove('wrong'), 500);
-    }
-
-    updateTracker();
-
-    if (guessesLeft <= 0) {
-      document.querySelectorAll('.encrypted').forEach(s => {
-        s.textContent = s.dataset.original + ' ';
-        s.classList.replace('encrypted', 'revealed');
-        s.onclick = null;
-      });
-      guessTracker.innerHTML = '<span class="tracker-loss">Out of guesses — words revealed.</span>';
-      gameActive = false;
-    }
-  }
-
-  // ── Poem rendering ───────────────────────────────────────────────────────────
-
-  function displayPoem(poem, encryptedWordIndices) {
-    poemContainer.innerHTML = '';
-    guessesLeft = MAX_GUESSES;
-    gameActive  = true;
-    updateTracker();
-
-    // Split on real newlines so poem stanzas are preserved
-    const lines = poem.split('\n');
-    let globalIndex = 0;
-
-    lines.forEach((line, lineIdx) => {
-      // Skip blank lines but still add spacing
-      if (line.trim() === '') {
-        poemContainer.appendChild(document.createElement('br'));
-        return;
-      }
-
-      const tokens = line.match(/[\w'']+|[.,!?;"]/g) || [];
-
-      tokens.forEach(token => {
-        const span = document.createElement('span');
-
-        if (encryptedWordIndices.includes(globalIndex)) {
-          const enc = encryptCaesarCipher(token, SHIFT);
-          span.textContent     = enc + ' ';
-          span.dataset.encrypted = enc;
-          span.dataset.original  = token;
-          span.classList.add('encrypted');
-          span.onclick = () => handleGuess(span);
-        } else {
-          span.textContent = token + ' ';
-        }
-
-        poemContainer.appendChild(span);
-        globalIndex++;
-      });
-
-      // Line break after each line except the last
-      if (lineIdx < lines.length - 1) {
-        poemContainer.appendChild(document.createElement('br'));
-      }
-    });
-  }
-
-  // ── Generate ─────────────────────────────────────────────────────────────────
-
-  generateBtn.addEventListener('click', async () => {
-    const userInput = wordInput.value.trim();
-    if (!userInput) { alert('Please enter a theme.'); return; }
-    if (userInput.split(/\s+/).length > 10) { alert('Please enter up to 10 words.'); return; }
-
-    generateBtn.disabled    = true;
-    generateBtn.textContent = 'Generating…';
-    poemContainer.innerHTML = '';
-    guessTracker.innerHTML  = '';
-
-    try {
-      const apiBase = (window.location.protocol === 'file:' || window.location.hostname === 'localhost')
-        ? 'http://localhost:8080'
-        : 'https://poemgenerator-492211.appspot.com';
-
-      const response = await fetch(`${apiBase}/generate-poem`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: `Generate a poem about: ${userInput}` }),
-      });
-
-      const data = await response.json();
-      if (data.poem && data.encryptedWordIndices) {
-        displayPoem(data.poem, data.encryptedWordIndices);
-      } else {
-        alert('Failed to generate poem.');
-      }
-    } catch (err) {
-      console.error(err);
-      alert('An error occurred while generating the poem.');
-    } finally {
-      generateBtn.disabled    = false;
-      generateBtn.textContent = 'Generate Poem';
+      feedback.textContent = 'Try again. ' + byId('guesses').textContent + '.';
+      guess.select();
+      guess.focus();
     }
   });
-});
+  byId('cancel').addEventListener('click', () => closeAnswer());
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !dialog.open && current) closeAnswer();
+  });
+
+  function play({ poem, words, encryptedWordIndices }, caption, focus = true) {
+    // Match server.js indices while keeping the original spaces, line breaks and punctuation.
+    const tokens = Array.from(poem.matchAll(/[\w']+|[.,!?;"]/g));
+    const indices = words
+      ? words.map(word => tokens.findIndex(token => token[0].toLowerCase() === word))
+      : encryptedWordIndices;
+    if (!Array.isArray(indices) || !indices.length || indices.length > MAX_GUESSES ||
+        indices.some(i => !Number.isInteger(i) || !tokens[i] || !/[a-z]/i.test(tokens[i][0]))) {
+      throw new Error('This poem has no playable puzzle. Try another theme.');
+    }
+
+    // Build the new poem before replacing anything the player has worked on.
+    const fragment = document.createDocumentFragment();
+    const hidden = new Map();
+    let cursor = 0;
+    tokens.forEach((token, i) => {
+      if (!indices.includes(i)) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'encrypted';
+      button.setAttribute('aria-controls', 'answer');
+      button.setAttribute('aria-expanded', 'false');
+      button.textContent = encryptCaesarCipher(token[0], SHIFT);
+      button.addEventListener('click', () => selectWord(button));
+      hidden.set(button, token[0]);
+      fragment.append(poem.slice(cursor, token.index), button);
+      cursor = token.index + token[0].length;
+    });
+    fragment.append(poem.slice(cursor));
+
+    closeAnswer(false);
+    remaining.clear();
+    hidden.forEach((word, button) => remaining.set(button, word));
+    source.textContent = caption;
+    feedback.textContent = '';
+    another.textContent = 'Next poem →';
+    guessesLeft = MAX_GUESSES;
+    updateTracker();
+    container.replaceChildren(fragment);
+    container.classList.add('arrive');
+    if (dialog.open) dialog.close();
+    if (focus) source.focus();
+  }
+
+  function nextPoem(focus) {
+    bookIndex = (bookIndex + 1) % collection.length;
+    play(collection[bookIndex], 'Collection  ·  ' + numerals[bookIndex], focus);
+  }
+  container.addEventListener('animationend', () => container.classList.remove('arrive'));
+  another.addEventListener('click', () => nextPoem());
+  byId('custom').addEventListener('click', () => {
+    notice.textContent = '';
+    dialog.showModal();
+  });
+
+  function setPending(controller) {
+    request = controller;
+    generate.disabled = !!request;
+    theme.readOnly = !!request;
+    generate.textContent = request ? 'Writing…' : 'Generate poem';
+  }
+  function stopRequest() {
+    request?.abort();
+    setPending(null);
+  }
+  byId('dismiss').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', stopRequest);
+  byId('local').addEventListener('click', () => {
+    stopRequest();
+    nextPoem();
+  });
+  theme.addEventListener('input', () => {
+    notice.textContent = '';
+    generate.textContent = 'Generate poem';
+  });
+
+  byId('theme').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (request) return;
+    const topic = theme.value.trim();
+    if (!topic || topic.split(/\s+/).length > 10) {
+      notice.textContent = 'Enter a theme of one to ten words.';
+      return theme.focus();
+    }
+    const controller = new AbortController();
+    setPending(controller);
+    notice.textContent = 'Writing your poem…';
+    try {
+      if (!window.Poetry?.poem) throw new Error('Live writing is unavailable.');
+      const result = await window.Poetry.poem(topic, controller.signal);
+      if (request !== controller || !dialog.open) return;
+      play(result, 'Written for you');
+      theme.value = '';
+    } catch (error) {
+      if (request !== controller || !dialog.open) return;
+      notice.textContent = (error instanceof TypeError ? 'Live writing is unavailable.' : error.message)
+        + ' Your current poem is safe.';
+      setPending(null);
+      generate.textContent = 'Try again';
+      generate.focus();
+    } finally {
+      if (request === controller) setPending(null);
+    }
+  });
+
+  nextPoem(false);
+})();
+
