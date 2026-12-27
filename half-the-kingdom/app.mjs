@@ -1,6 +1,8 @@
-import { makeGame, validSplit, applyMove, scores, activePlayer, cpuMove } from './game.mjs';
-import { renderAtlas } from './atlas.mjs';
-import { encodeTurn, decodeTurn } from './correspondence.mjs';
+import { makeGame, validSplit, applyMove, scores, activePlayer, cpuMove } from './game.mjs?v=2';
+import { renderAtlas } from './atlas.mjs?v=2';
+import { encodeTurn, decodeTurn } from './correspondence.mjs?v=2';
+
+import { connections } from './connections.mjs?v=2';
 
 const $ = (selector) => document.querySelector(selector);
 const houses = ['Alder', 'Ember'];
@@ -308,7 +310,7 @@ function scheduleCPU() {
       errorMessage = 'The practice opponent could not finish its move. ' + error.message;
       render();
     }
-  }, 450);
+  }, game.phase === 'split' ? 1050 : 600);
 }
 
 async function onlineAction(suffix, body) {
@@ -406,7 +408,7 @@ function byLinkButton() {
 function turnHTML() {
   if (mode === 'lobby') {
     return panel('Two-player strategy', 'Take your seat',
-      '<p class="pitch">Draw the border. Let your rival choose. Connect the most towns to your capital to claim the valley.</p><div class="lobby-meta"><span>2 players</span><i></i><span>15–20 minutes</span></div>',
+      '<p class="pitch">Draw the border. Let your rival choose. Link towns and cities to your capital. A single port can bring a distant shore within reach.</p><div class="lobby-meta"><span>2 players</span><i></i><span>15–20 minutes</span></div>',
       button('host', busy ? 'Opening table…' : 'Play with a friend', 'friends', false, busy) +
       button('practice', 'Practice', 'knight', true, busy) + byLinkButton());
   }
@@ -426,8 +428,8 @@ function turnHTML() {
   }
   if (game.phase === 'finished') {
     const points = scores(game);
-    const summary = '<p>House Alder connected ' + points[0] + ' town' + (points[0] === 1 ? '' : 's') +
-      '. House Ember connected ' + points[1] + '. All eight provinces have been claimed.</p>';
+    const summary = '<p>House Alder scored ' + amount(points[0], 'point') + '. House Ember scored ' +
+      amount(points[1], 'point') + '. All eight provinces have been claimed.</p>';
     const votes = online?.rematchVotes || [false, false];
     const label = votes[seat] ? 'Rematch requested' : votes[1 - seat] ? 'Accept rematch' : 'Request rematch';
     const showFinalLink = mode === 'turnlink' && game.history.at(-1)?.chooser === seat;
@@ -454,7 +456,7 @@ function turnHTML() {
     const guidance = count && !valid ? '<p class="selection-help">' + (count === 5 ? 'Leave at least one hex for Parcel II.' : 'Both parcels must connect edge to edge.') + '</p>' : '';
     const meter = '<div class="draft-meter"><span>Parcel I · ' + count + ' hex' + (count === 1 ? '' : 'es') + '</span><span>Parcel II · ' + (5-count) + ' hex' + (count === 4 ? '' : 'es') + '</span></div>';
     return panel('Province ' + numerals[game.round], 'Draw the border',
-      '<p>Select highlighted hexes for Parcel I. Leave a connected Parcel II for your rival to consider.</p>' + badge + meter +
+      '<p>Select hexes for Parcel I. Your rival can take either parcel.</p>' + badge + meter +
       '<div class="utility-row"><span>' + (valid ? 'Both parcels are connected' : 'Select 1–4 hexes') + '</span><button class="text-btn" data-act="clear"' + (!count || busy ? ' disabled' : '') + '>Clear</button></div>' + guidance,
       button('commit', busy ? 'Sending…' : 'Seal the border', 'check', false, busy || !valid));
   }
@@ -462,10 +464,66 @@ function turnHTML() {
   const choices = sizes.map((size, index) => '<button type="button" class="parcel-btn" data-act="pick-' + index +
     '" aria-pressed="' + (parcel === index) + '">Parcel ' + numerals[index] + ' · ' + size + '</button>').join('');
   return panel('Province ' + numerals[game.round], 'Choose your parcel',
-    '<p>Select land on the map or below. You keep that parcel. Your rival claims the other.</p>' + badge +
-    '<div class="pick-buttons">' + choices + '</div>' + (parcel === null ? '' : '<p class="selection-help">The house scores below preview this choice.</p>'),
+    '<p>Choose a parcel to preview both scores. Your rival gets the other parcel.</p>' + badge +
+    '<div class="pick-buttons">' + choices + '</div>',
     button('commit', busy ? 'Sending…' : parcel === null ? 'Claim a parcel' : 'Claim Parcel ' + numerals[parcel], 'flag', false, parcel === null || busy));
 }
+
+function amount(n, noun) {
+  return n + ' ' + noun + (n === 1 ? '' : 's');
+}
+
+function describe(gains) {
+  const scoring = gains.filter(g => g.points);
+  const sea = gains.some(g => g.bySea);
+  if (!scoring.length) return sea ? 'Sea route opened' : 'Port connected';
+  const groups = [];
+  for (const earlier of [false, true]) {
+    const items = scoring.filter(g => g.earlier === earlier);
+    if (!items.length) continue;
+    const cities = items.filter(g => g.points === 2).length;
+    const towns = items.length - cities;
+    const parts = [];
+    if (cities) parts.push(cities === 1 ? '1 city' : cities + ' cities');
+    if (towns) parts.push(amount(towns, 'town'));
+    groups.push(parts.join(' and ') + (earlier ? ' reconnected' : ''));
+  }
+  return groups.join(' · ') + (scoring.some(g => g.bySea) ? ' by sea' : '');
+}
+
+let animatedGame = null;
+let startedAt = 0;
+
+function drawMap(preview, projection) {
+  const board = projection || game;
+  const changes = preview ? [] : connections(board).filter(c => c.gains.length);
+  const last = board.history.at(-1);
+  if (animatedGame !== last && !projection) {
+    animatedGame = last;
+    startedAt = performance.now();
+  }
+  const show = !preview && !!last;
+  $('#dispatch').hidden = !show;
+  if (show) {
+    $('#dispatch-title').textContent = projection ? 'Preview' : 'Province ' + numerals[last.round];
+    $('#replay').hidden = !!projection || !changes.length;
+    const lines = changes.map(({ player, total, gains }) =>
+      '<div><b class="' + (player ? 'east' : 'west') + '">' + houses[player] +
+      (total ? ' +' + total : '') + '</b><span>' + describe(gains) + '</span></div>');
+    const message = lines.join('') || '<div>No new connections</div>';
+    if ($('#dispatch-lines').innerHTML !== message) $('#dispatch-lines').innerHTML = message;
+  }
+  renderAtlas($('#atlas'), game, {
+    selection, parcel, onTile, interactive:humanTurn() && !busy, showNext:true,
+    legend:document.querySelectorAll('[data-symbol]'), changes,
+    elapsed:performance.now() - startedAt, preview:!!projection
+  });
+}
+
+$('#replay').addEventListener('click', () => {
+  startedAt = performance.now();
+  drawMap(false, null);
+});
 
 function render() {
   const uiMode = mode === 'online' ? online.status : mode;
@@ -480,19 +538,21 @@ function render() {
   }
   $('#map-status').innerHTML = icon(preview ? 'move' : mode === 'practice' ? 'knight' : mode === 'turnlink' ? 'link' : 'friends') +
     (preview ? '8 provinces' : mode === 'practice' ? 'Practice duel' : mode === 'turnlink' ? 'Turn-link duel' : 'Private duel');
-  let projected = null;
+  for (const item of document.querySelectorAll('[data-modern]')) item.hidden = game.version !== 2;
+  let projection = null;
   const points = scores(game);
   if (game.phase === 'choose' && parcel !== null && humanTurn()) {
-    projected = scores(applyMove(game, seat, {type:'choose',parcel}));
+    projection = applyMove(game, seat, {type:'choose',parcel});
   }
+  const projected = projection && scores(projection);
   $('#scores').innerHTML = houses.map((house, index) => {
     const label = preview && mode !== 'online' ? (index === 0 ? 'West capital' : 'East capital') :
       index === seat ? 'Your house' : mode === 'practice' ? 'Practice opponent' : 'Your rival';
     const delta = projected ? projected[index] - points[index] : 0;
     return '<div class="house"><span class="crest ' + (index ? 'ember' : '') + '">' +
       icon(index ? 'sun' : 'leaf') + '</span><div class="house-copy"><strong>House ' + house + '</strong><small>' +
-      label + '</small></div><div class="house-score" aria-label="' + points[index] + ' connected towns' +
-      (delta ? ', plus ' + delta + ' if claimed' : '') + '">' + (delta ? '<span class="score-delta">+' + delta + '</span>' : '') + points[index] + '</div></div>';
+      label + '</small></div><div class="house-score" aria-label="' + points[index] + ' points' +
+      (delta ? ', plus ' + delta + ' if claimed' : '') + '">' + (delta ? '<span class="score-delta">' + points[index] + ' →</span>' + projected[index] : points[index]) + '</div></div>';
   }).join('');
   const finished = game.phase === 'finished';
   $('#progress-caption').textContent = finished ? '8 of 8 settled' : preview ? 'Eight provinces to settle' : 'Province ' + (game.round + 1) + ' of 8';
@@ -501,7 +561,7 @@ function render() {
     return '<li class="' + (status === 'settled' ? 'done' : status === 'current' ? 'current' : '') +
       '" aria-label="Province ' + label + ', ' + status + '"><span>' + label + '</span></li>';
   }).join('');
-  renderAtlas($('#atlas'), game, {selection,parcel,onTile,interactive:humanTurn() && !busy,showNext:true});
+  drawMap(preview, projection);
 }
 
 async function copyInvite(buttonElement) {
