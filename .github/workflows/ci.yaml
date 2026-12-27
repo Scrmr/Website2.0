@@ -23,6 +23,10 @@ on:
         description: 'Deploy only the built-in collection, without a provider key'
         type: boolean
         default: false
+      test_live:
+        description: 'Repeat both paid checks on an already live service'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,8 +57,8 @@ jobs:
     timeout-minutes: 30
     env:
       VERSION_ID: node24-${{ github.run_id }}-${{ github.run_attempt }}
-      # Switch to live only after checking the separate project's spend limit.
-      POETRY_MODE: bootstrap
+      # Live releases require the existing ledger and the dedicated project key.
+      POETRY_MODE: live
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -73,19 +77,28 @@ jobs:
         env:
           DISABLED: ${{ vars.POETRY_DISABLED == '1' || inputs.collection_only }}
           KEY_PRESENT: ${{ secrets.POETRY_OPENAI_API_KEY != '' }}
+          TEST_LIVE: ${{ inputs.test_live }}
         run: |
           enabled=0
-          bootstrap=0
           if [[ "$DISABLED" != true ]]; then
             case "$POETRY_MODE" in
-              bootstrap) bootstrap=$(( ($(date +%s) + 1200) * 1000 )) ;;
               live) test "$KEY_PRESENT" = true || exit 1; enabled=1 ;;
               offline) ;;
               *) exit 1 ;;
             esac
           fi
           echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
-          echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
+          # Only activation or an explicit retest incurs provider charges.
+          check=0
+          if [[ "$enabled" == 1 ]]; then
+            current=$(curl --fail --silent --show-error --max-time 30 https://poemgenerator-492211.appspot.com/ | jq -er '.livePoetry | tostring')
+            if [[ "$current" == false || "$TEST_LIVE" == true ]]; then
+              check=1
+            else
+              test "$current" = true
+            fi
+          fi
+          echo "check=$check" >> "$GITHUB_OUTPUT"
       - name: Deploy candidate without shifting traffic
         id: candidate
         uses: google-github-actions/deploy-appengine@v3
@@ -95,7 +108,6 @@ jobs:
           promote: false
           env_vars: |
             POETRY_ENABLED=${{ steps.poetry.outputs.enabled }}
-            POETRY_BOOTSTRAP_UNTIL=${{ steps.poetry.outputs.bootstrap }}
             ${{ steps.poetry.outputs.enabled == '1' && format('OPENAI_API_KEY={0}', secrets.POETRY_OPENAI_API_KEY) || '' }}
       - name: Confirm cloud runtime
         run: |
@@ -106,9 +118,9 @@ jobs:
         env:
           BASE_URL: ${{ steps.candidate.outputs.version_url }}
           EXPECTED_VERSION: ${{ env.VERSION_ID }}
-          RUN_AI: ${{ steps.poetry.outputs.enabled }}
+          RUN_AI: ${{ steps.poetry.outputs.check }}
+          EXPECT_LIVE: ${{ steps.poetry.outputs.enabled }}
           EXPECT_OFFLINE: ${{ steps.poetry.outputs.enabled == '1' && '0' || '1' }}
-          EXPECT_STORAGE: ${{ steps.poetry.outputs.bootstrap != '0' && '1' || '0' }}
         run: node scripts/smoke-live.js
       - name: Check traffic has not changed concurrently
         run: |
