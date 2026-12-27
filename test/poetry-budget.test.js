@@ -57,14 +57,26 @@ test('Luna reservations round up and reject unbounded or unidentified requests b
   assert.equal(f.state().reservedMicros, 769);
 });
 
+test('raising the cap preserves the existing USD 0.80 balance and rolling history', async () => {
+  const attempts = [[noon - 2 * hour, alice], [noon - 2 * minute, bob], [noon - 1, alice]];
+  const initial = { ...snapshot(800_000), attempts };
+  const f = fixture(initial);
+  const result = await f.reserve(bob, 208);
+  assert.equal(result.allowed, true);
+  assert.equal(result.alert, false);
+  assert.deepEqual(f.state(), {
+    ...initial, reservedMicros: 800_200, attempts: [...attempts, [noon, bob]],
+  });
+});
+
 test('concurrent reservations across instances cannot exceed the monthly cap or lose a charge', async () => {
-  const initial = snapshot(799_600);
+  const initial = snapshot(1_999_600);
   const f = fixture(initial);
   const results = await Promise.all(Array.from({ length: 16 }, () => f.instance().reserve(bob, 208)));
   assert.equal(results.filter(r => r.allowed).length, 2);
   assert.equal(f.writes(), 2);
-  assert.equal(f.state().reservedMicros, 800_000);
-  assert.deepEqual(initial, snapshot(799_600));
+  assert.equal(f.state().reservedMicros, 2_000_000);
+  assert.deepEqual(initial, snapshot(1_999_600));
   assert.deepEqual(await f.reserve(alice, 1), { allowed: false, retryAfter: (january - noon) / 1000 });
 });
 
@@ -79,9 +91,9 @@ test('a retried conditional write only warns on the one committed crossing', asy
 
 test('UTC month rollover clears only the monthly allocation and preserves the global minute limit', async () => {
   const at = january - 500;
-  const f = fixture(snapshot(790_600, at), at);
+  const f = fixture(snapshot(1_990_600, at), at);
   await f.allow(47);
-  assert.equal(f.state().reservedMicros, 800_000);
+  assert.equal(f.state().reservedMicros, 2_000_000);
   f.advance(500);
   assert.deepEqual(await f.reserve(bob, 208), { allowed: false, retryAfter: 60 });
   f.advance(minute - 500);
@@ -141,7 +153,7 @@ test('rolling day limit is shared and attempts expire without refunding the mont
 
 test('bad snapshots cannot implicitly reset budgets, including across a month change', async () => {
   for (const broken of [
-    undefined, {}, snapshot(-1), snapshot(800_001), snapshot(0), snapshot(200.5), snapshot(NaN),
+    undefined, {}, snapshot(-1), snapshot(2_000_001), snapshot(0), snapshot(200.5), snapshot(NaN),
     snapshot(500, noon + 1), { ...snapshot(500), month: '2026-11' },
     { ...snapshot(500), version: 2 }, { ...snapshot(500), attempts: [] },
     { ...snapshot(500), attempts: [[noon, 'address']] },
@@ -160,7 +172,10 @@ test('bad snapshots cannot implicitly reset budgets, including across a month ch
 test('unconfirmed writes and a change of billing month during a write fail closed', async () => {
   for (const update of [
     () => { throw new Error('Storage timeout'); }, () => undefined,
-    () => ({ allowed: true }), () => ({ allowed: true, reservedMicros: 200, monthlyMicros: 800_001 }),
+    () => ({ allowed: true }), change => {
+      const { result } = change(null);
+      return { ...result, monthlyMicros: 2_000_001 };
+    },
   ]) {
     const budget = createPoetryBudget({ store: { update } });
     assert.equal((await budget.reserve(alice, 208)).unavailable, true);

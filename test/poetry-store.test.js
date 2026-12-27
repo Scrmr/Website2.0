@@ -8,7 +8,7 @@ const id = '9'.repeat(32);
 const empty = { state: null, initialized: true, writtenAt: start };
 const active = {
   writtenAt: start,
-  state: { version: 1, month: '2026-12', reservedMicros: 799_800, attempts: [[start, id]] },
+  state: { version: 1, month: '2026-12', reservedMicros: 1_999_800, attempts: [[start, id]] },
 };
 const problem = status => new Response('sensitive provider error', { status });
 
@@ -109,7 +109,7 @@ test('conditional conflicts re-evaluate budget on fresh data and a denied reserv
   const reserve = () => createPoetryBudget({ store: f.instance(), now: f.now }).reserve(id, 208);
   const results = await Promise.all([reserve(), reserve()]);
   assert.equal(results.filter(r => r.allowed).length, 1);
-  assert.equal(f.envelope().state.reservedMicros, 800_000);
+  assert.equal(f.envelope().state.reservedMicros, 2_000_000);
   assert.deepEqual(f.writes, ['9007199254740991001', '9007199254740991001']);
   assert.equal(f.events.filter(e => e === 'read').length, 3);
   assert.equal((await reserve()).allowed, false);
