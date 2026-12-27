@@ -1,0 +1,72 @@
+:root {
+  color-scheme: dark;
+  background: #050c17;
+  color: #eee8dc;
+  font: 14px/1.5 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: radial-gradient(ellipse at center, #0c1e30, #040a13 84%);
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 clamp(4px, 2vw, 38px);
+}
+header a, header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  gap: 8px;
+  padding: 0 12px;
+  font: inherit;
+  text-decoration: none;
+  color: #bec9d1;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+header :is(a, button):hover { color: #efdaaa }
+:focus-visible { outline: 2px solid #efdaaa; outline-offset: -2px }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+#full path:last-child, :fullscreen #full path:first-child { display: none }
+:fullscreen #full path:last-child { display: initial }
+main { position: relative; min-height: 0; display: grid; place-items: center; container-type: size }
+#stage {
+  position: relative;
+  width: min(100cqw, 60cqh);
+  height: min(100cqh, 235.897cqw);
+  background: #071121;
+  box-shadow: 0 0 80px #01040940;
+}
+#game { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-touch-callout: none }
+#loading {
+  position: absolute; inset: 0; display: grid; place-items: center; align-content: center;
+  gap: 20px; text-align: center; background: #071121;
+}
+#loading img { width: min(108px, 19vh); height: auto }
+h1 { margin: 0; font: 400 1.75rem Georgia, serif; text-transform: uppercase; letter-spacing: .34em; padding-left: .34em }
+progress { display: block; appearance: none; width: 160px; height: 2px; background: #243747; border: 0; accent-color: #93d5c5 }
+progress::-webkit-progress-bar { background: #243747 }
+progress::-webkit-progress-value { background: #93d5c5; transition: width .2s }
+progress::-moz-progress-bar { background: #93d5c5 }
+#loading p { max-width: 29ch; margin: 0; color: #bec9d1 }
+#loading a { color: #efdaaa; padding: 12px }
+@media (min-aspect-ratio: 1/1) {
+  body { grid-template-rows: minmax(0, 1fr) }
+  header { position: absolute; inset: max(6px, env(safe-area-inset-top)) env(safe-area-inset-right) auto env(safe-area-inset-left); z-index: 1; pointer-events: none }
+  header > * { pointer-events: auto }
+}
+@media (max-height: 420px) { #loading { gap: 8px } }
