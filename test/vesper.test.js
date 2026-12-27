@@ -10,14 +10,18 @@ test('Vesper links home and loads the web player with browser saves enabled', as
   const html = (await file('index.html')).toString();
   assert.match(html, /href="\.\.\/" aria-label="Home/);
   assert.match(html, /<canvas id="game"/);
-  assert.match(html, /src="\.\/player\.js/);
+  const version = '0.8.0';
+  assert.ok(html.includes(`src="./player.js?v=${version}"`));
   await file('vesper.css');
   await file('../images/vesper.svg');
   const player = (await file('player.js')).toString();
   assert.match(player, /autoSyncPersistentDataPath:\s*true/);
+  assert.ok(player.includes(`const version = '${version}'`));
+  assert.match(player, /productVersion:\s*version/);
+  assert.ok(player.includes("build + suffix + '?v=' + version"));
   assert.match(player, /\.\/Build\/Vesper/);
   for (const suffix of ['.data.unityweb', '.framework.js.unityweb', '.wasm.unityweb', '.loader.js']) {
-    assert.ok(player.includes(suffix), suffix);
+    assert.ok(player.includes(`asset('${suffix}')`), suffix);
   }
 });
 
