@@ -95,6 +95,65 @@ test('both games share one rolling budget, with no reservation on invalid or exc
   assert.equal((await h.send()).statusCode, 200);
 });
 
+test('Sisyphus asks once per turn and keeps the three gestures in order through the last line', async () => {
+  const options = [
+    'The stone takes my shoulder as its own.',
+    'I count the swifts above the path.',
+    'A little shade collects beneath my thumb.',
+  ];
+  const h = harness({}, () => ({ choices: [{ message: {
+    content: JSON.stringify({ phrases: options }),
+  } }] }));
+  const lines = [
+    'A moth sleeps in the fold of my shirt.',
+    'I bend into the curve of granite.',
+    'One wing brushes my wrist.',
+    'I keep my elbows close.',
+    'A single pebble finds my sandal.',
+    'I lean into the wind.',
+    'My sleeve fills like a sail.',
+  ];
+  for (let i = 0; i < 8; i++) {
+    const input = { poemSoFar: lines.slice(0, i), lineNumber: i + 1 };
+    const response = await h.send('phrases', input);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.body, { phrases: options });
+    assert.equal(h.reservations.length, i + 1);
+    assert.equal(h.calls.length, i + 1);
+    const call = h.calls[i];
+    assert.equal(call.model, 'gpt-6-luna');
+    assert.equal(call.max_completion_tokens, 256);
+    assert.equal(call.response_format.json_schema.strict, true);
+    assert.deepEqual(JSON.parse(call.messages[1].content), input);
+    const prompt = call.messages[0].content;
+    assert.match(prompt, /Sisyphus.*Push:.*Hold:.*Ease:/);
+    assert.match(prompt, i === 0 ? /dawn/ : i === 7 ? /Close the poem.*earlier image/ : /Follow the last line/);
+    assert.doesNotMatch(prompt, /A moth sleeps/);
+    assert.ok(h.reservations[i].bytes < 2048);
+  }
+});
+
+test('Sisyphus rejects repeats, labels and malformed options without buying replacements', async () => {
+  const previous = 'The wind pulls at my sleeve.';
+  const first = 'I set my heel against the slope.';
+  const second = 'Dust catches on my tongue.';
+  for (const bad of [
+    'the WIND pulls at my sleeve!', 'Dust   catches on my tongue',
+    'Push: I dig my heels in.', 'Hold — I remember the sea.', '[Ease] The air tastes sweet.',
+    '1. A mark on the stone.', 'III) I can breathe again.', 'Quiet.', 'A line\nsplit apart',
+    'A line\u2028split apart', 'A child '.repeat(8), '— — —',
+  ]) {
+    const h = harness({}, () => ({ choices: [{ message: {
+      content: JSON.stringify({ phrases: [first, second, bad] }),
+    } }] }));
+    const result = await h.send('phrases', { poemSoFar: [previous], lineNumber: 2 });
+    assert.equal(result.statusCode, 502);
+    assert.equal(result.body.code, 'invalid_output');
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.reservations.length, 1);
+  }
+});
+
 test('trusted App Engine suffix gives a stable anonymous visitor across games', async () => {
   const h = harness({ GAE_ENV: 'standard' });
   await h.send('poem', { input: 'Morning' }, '192.0.2.1, 203.0.113.1, 198.51.100.1');

@@ -4,85 +4,158 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0b0c">
-  <meta name="description" content="Compose eight lines of a poem while your Dark Self tries to predict your choices.">
+  <meta name="description" content="Eight lines of verse to bring a stone to rest on the summit. A game about Sisyphus.">
   <title>Sisyphus — IgnasZ</title>
   <link rel="icon" href="../images/iz.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=3">
-  <script defer src="../poetry.js?v=3"></script>
-  <script defer src="game.js?v=3"></script>
+  <link rel="stylesheet" href="styles.css?v=4">
+  <script defer src="../poetry.js?v=4"></script>
+  <script defer src="ascent.js?v=4"></script>
+  <script defer src="slope.js?v=4"></script>
+  <script defer src="game.js?v=4"></script>
 </head>
-<body>
-  <header><a href="../" aria-label="IgnasZ home">IZ</a></header>
-
+<body data-screen="intro">
+  <header>
+    <a class="home" href="../" aria-label="IgnasZ home">IZ</a>
+    <span class="running-title" aria-hidden="true">Sisyphus</span>
+    <button id="music-control" aria-pressed="false">
+      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+        <path d="M1 7v4M5 3v12M9 5v8M13 1v16M17 7v4"/>
+      </svg>
+      <span id="music-label">Music off</span>
+    </button>
+    <audio preload="none" id="background-music" loop src="music/background-music.mp3"></audio>
+    <button id="help" aria-haspopup="dialog">How to play</button>
+  </header>
   <main>
-    <section class="verse" aria-labelledby="title">
-      <div class="engraving" aria-hidden="true"></div>
-      <h1 id="title">Sisyphus</h1>
-      <p id="intro">Choose a line or write your own. Can you finish an eight-line poem and keep your Dark Self from predicting your choices?</p>
-      <div id="poem" aria-live="polite" aria-relevant="additions"></div>
+    <section class="mountain" aria-label="The climb">
+      <div class="picture" aria-hidden="true">
+        <img src="landscape.svg?v=4" alt="" width="600" height="320" fetchpriority="high">
+        <svg id="journey" viewBox="0 0 600 320" fill="none">
+          <defs>
+            <radialGradient id="granite" cx=".33" cy=".2" r=".83">
+              <stop stop-color="#ffedc5"/><stop offset=".45" stop-color="#a7916f"/>
+              <stop offset=".88" stop-color="#423a31"/><stop offset="1" stop-color="#181715"/>
+            </radialGradient>
+            <pattern id="hatch" width="2.8" height="3" patternTransform="rotate(32)" patternUnits="userSpaceOnUse">
+              <path stroke="#171513" stroke-width=".85" d="M0 0V3"/>
+            </pattern>
+          </defs>
+          <g id="markers"></g>
+          <path stroke="#dfc797" d="M515 78V46M511 50l4-4 4 4-4 4Z" fill="#e5cea5"/>
+          <circle id="ghost" cx="0" cy="0" r="8" stroke="#f2daaa" fill="#ad90535c" stroke-width="1.4" opacity="0"/>
+          <g id="man" transform="translate(62 262)" stroke-linejoin="round" stroke-linecap="round">
+            <g transform="translate(-25 8) rotate(-16)">
+              <path id="leg" d="M-4 -12L-9 -5 -16 0H-13" stroke="#171513" stroke-width="6"/>
+              <path id="stride" d="M-4 -12L-9 -5 -16 0H-13" stroke="#ab9876" stroke-width="3"/>
+              <path d="M-4 -12L3 -10 0 0H4" stroke="#141313" stroke-width="6"/>
+              <path d="M-4 -12L3 -10 0 0H4" stroke="#ecdbb9" stroke-width="3.1"/>
+              <path d="M-8 -11Q-4 -20 1 -22L5 -18 -2 -11Z" fill="#d6c19a" stroke="#100f0e" stroke-width="1.2"/>
+              <path d="M-7 -13L0 -10 -3 -7 -10 -9Z" fill="#756248" stroke="#d5b985" stroke-width=".8"/>
+              <path d="M2 -20L8 -16 13 -21M2 -19L8 -14 13 -14" stroke="#141313" stroke-width="4.8"/>
+              <path d="M2 -20L8 -16 13 -21M2 -19L8 -14 13 -14" stroke="#e7d6b6" stroke-width="2.4"/>
+              <circle cx="5.6" cy="-23" r="3.4" fill="#f5e3bf" stroke="#171411" stroke-width="1.2"/>
+              <path d="M2 -21Q0 -27 6 -27L9 -25Q3 -25 4 -21Z" fill="#2b2117"/>
+            </g>
+          </g>
+          <g id="rock" transform="translate(58 248)">
+            <circle r="14" fill="url(#granite)" stroke="#171512" stroke-width="2.7"/>
+            <circle r="14" fill="url(#hatch)" stroke="#dfc79b" stroke-width="1.2"/>
+            <path d="M-10 -7L-3 -9 2 -4 9 -5M-3 12L0 6 5 7 10 2M-6 -4L-8 0 -5 5" stroke="#151310" opacity=".85"/>
+            <path d="M-12 -5Q-9 -14 2 -13M-7 -1L-1 -6M3 5L7 3" stroke="#f2e2bf" stroke-width="1.2"/>
+          </g>
+        </svg>
+      </div>
+      <div id="readout" hidden>
+        <span>Step <strong id="step"></strong> <span id="summit"></span></span>
+        <span class="rule"></span>
+        <span>Pace <strong id="pace"></strong></span>
+      </div>
+      <div id="verse" hidden>
+        <div id="poem" aria-label="Your poem"></div>
+        <button id="read" aria-haspopup="dialog">Read poem</button>
+      </div>
     </section>
 
-    <section class="game" aria-label="Compose a poem">
-      <div class="progress">
-        <h2 id="round-counter">Line 1 of 8</h2>
-        <ol id="decision-graph" aria-label="Prediction history"></ol>
-      </div>
-
-      <div id="play">
-        <div id="choices" aria-label="Suggested lines" role="group">
-          <button type="button" class="phrase"><span>I</span><span></span></button>
-          <button type="button" class="phrase"><span>II</span><span></span></button>
-          <button type="button" class="phrase"><span>III</span><span></span></button>
+    <section class="writing" aria-label="Sisyphus">
+      <div id="intro">
+        <p class="eyebrow" id="chapter">The bargain</p>
+        <h1>Sisyphus</h1>
+        <p id="promise">The gods have made you a promise. Bring the stone to rest on the summit in eight lines of verse, and you may go home.</p>
+        <p class="aside" id="invitation">Choose a line to push harder, hold your pace or ease the stone to a stop.</p>
+        <div id="seed" hidden><q id="opening"></q><button id="forget">Start with a blank page</button></div>
+        <div class="actions">
+          <div id="source" hidden><button class="primary" id="begin" aria-describedby="notice">Begin the ascent <span>→</span></button></div>
+          <button id="written">Play offline</button>
         </div>
-        <form id="own">
-          <label for="user-phrase-input">IV</label>
-          <input id="user-phrase-input" type="text" aria-label="Write your own line" placeholder="Write your own line" maxlength="160" required pattern=".*\S.*" title="Write at least one word." autocomplete="off">
-          <button type="submit" aria-label="Add your line" title="Add your line">
-            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
-          </button>
-        </form>
+        <p class="small" id="notice" role="status">Checking for live verse…</p>
+        <button id="previous" hidden>Read earlier draft</button>
+        <noscript>Please enable JavaScript to play Sisyphus.</noscript>
       </div>
 
-      <div class="shadow">
-        <svg width="32" height="22" viewBox="0 0 36 24" aria-hidden="true">
-          <path d="M1 12Q18 -7 35 12Q18 31 1 12Z"/><circle cx="18" cy="12" r="6"/>
-          <circle id="pupil" cx="18" cy="12" r="2" fill="currentColor"/>
-        </svg>
-        <div role="status"><h2 id="score">Dark Self</h2><p id="feedback"></p></div>
+      <div id="play" hidden>
+        <div class="turn"><h2 class="eyebrow" id="round" tabindex="-1"></h2><div id="progress" aria-hidden="true"></div></div>
+        <p class="goal" id="goal"></p>
+        <p id="feedback" role="status"></p>
+        <div id="choices" role="group" aria-label="Choose the next line">
+          <button class="phrase"><span class="move"><b>Push</b><span></span></span><span class="line"></span></button>
+          <button class="phrase"><span class="move"><b>Hold</b><span></span></span><span class="line"></span></button>
+          <button class="phrase"><span class="move"><b>Ease</b><span></span></span><span class="line"></span></button>
+        </div>
+        <div id="waiting" hidden>
+          <p role="status" id="status"></p>
+          <button id="continue-live" hidden>Continue with OpenAI →</button>
+          <button id="use-book">Use written lines</button>
+        </div>
+        <p id="advice" role="status" hidden></p>
+        <div class="tools">
+          <button id="undo">↶ Revise</button>
+          <button id="hint">Hint</button>
+          <span class="rule"></span>
+          <button id="mode">Use written lines</button>
+          <button id="restart">Restart</button>
+        </div>
+        <p class="small" id="credit"></p>
       </div>
 
-      <div id="source" hidden>
-        <button id="mode" type="button" aria-describedby="notice">Use live AI</button>
-        <span id="notice" role="status"></span>
+      <div id="end" hidden>
+        <p class="eyebrow" id="result"></p>
+        <h2 id="ending" tabindex="-1"></h2>
+        <p id="story"></p>
+        <p class="aside" id="keepsake">The stone returns to the foot of the mountain. The poem is yours to keep.</p>
+        <div class="actions"><button id="again" class="primary">Climb again <span>→</span></button><button id="copy">Copy poem</button></div>
+        <div class="tools"><button id="carry">Carry one line forward</button><button id="revise">↶ Revise</button></div>
+        <p class="small" id="copied" role="status"></p>
       </div>
-      <div id="finale" hidden>
-        <table>
-          <caption>Choices by line</caption>
-          <thead><tr><th scope="col">Line</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">You</th></tr>
-            <tr><th scope="row">Dark Self</th></tr>
-          </tbody>
-        </table>
-        <button type="button" id="copy">Copy poem</button>
-        <span role="status" id="copied"></span>
-      </div>
-      <noscript>Please enable JavaScript to play Sisyphus.</noscript>
-      <div class="tools">
-        <button type="button" id="music-control">Play music</button>
-        <button type="button" id="setting" hidden>Switch setting</button>
-        <button type="button" id="restart-button" hidden>Start over</button>
-      </div>
-      <audio preload="none" id="background-music" loop src="music/background-music.mp3"></audio>
     </section>
   </main>
 
-  <dialog aria-labelledby="restart-title">
+  <dialog id="guide" aria-labelledby="rules-title">
     <form method="dialog">
-      <h2 id="restart-title">Discard this poem?</h2>
-      <button value="keep" autofocus>Keep writing</button>
-      <button value="discard">Start over</button>
+      <h2 id="rules-title">How to play</h2>
+      <p id="rule-goal"></p>
+      <p>Each line changes your pace first. The stone then travels that many steps. Your pace starts at 1 and stays between 0 and 4.</p>
+      <dl>
+        <dt>Push</dt><dd>Increase your pace by one.</dd>
+        <dt>Hold</dt><dd>Keep your current pace.</dd>
+        <dt>Ease</dt><dd>Reduce your pace by one.</dd>
+      </dl>
+      <p>Go one step too far and the stone slips one step back from the summit, coming to rest. Two too far, two back, and so on.</p>
+      <p>Revise as often as you like. A hint offers one move towards a solution.</p>
+      <button class="primary" autofocus>Understood</button>
     </form>
+  </dialog>
+  <dialog id="discard" aria-labelledby="discard-title">
+    <form method="dialog">
+      <h2 id="discard-title">Leave this poem?</h2>
+      <p>Starting over will discard your current ascent.</p>
+      <div class="actions"><button class="primary" value="keep" autofocus>Keep writing</button><button value="reset">Start over</button></div>
+    </form>
+  </dialog>
+  <dialog id="pages" aria-labelledby="page-title">
+    <h2 id="page-title"></h2>
+    <p id="page-note"></p>
+    <div id="page-lines"></div>
+    <form method="dialog"><button autofocus>Close</button></form>
   </dialog>
 </body>
 </html>

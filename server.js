@@ -74,7 +74,8 @@ app.get('/', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ status: 'ok', message: 'cypherpoem server is running',
     node: process.version, version: process.env.GAE_VERSION || 'local',
-    livePoetry: poetry.enabled, poetryBudget: 'shared-v1', poetryStorageReady: poetry.storageReady });
+    livePoetry: poetry.enabled, poetryBudget: 'shared-v1', poetryStorageReady: poetry.storageReady,
+    sisyphus: 'ascent-v1' });
 });
 function checkOrigin(req, res, next) {
   if (req.headers.origin && !ALLOWED_ORIGINS.includes(req.headers.origin)) {
