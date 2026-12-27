@@ -46,7 +46,7 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible {
   outline-offset:3px;
 }
 
-button svg,.legend svg,.rule-end svg {
+button svg,.site-home svg,.legend svg,.rule-end svg {
   width:19px;
   height:19px;
   fill:none;
@@ -95,7 +95,27 @@ h1,h2,h3,p {
   gap:18px;
 }
 
+.site-home {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:44px;
+  color:#e2c489;
+  text-decoration:none;
+  font-size:.875rem;
+}
+
+.site-home:hover,.site-home:focus-visible {
+  color:#fff8df;
+}
+
+.site-home:focus-visible {
+  outline:2px solid currentColor;
+  outline-offset:2px;
+}
+
 .brand {
+  margin-right:auto;
   display:flex;
   align-items:center;
   gap:14px;
@@ -979,6 +999,11 @@ h1,h2,h3,p {
   .masthead-inner {
     min-height:62px;
     padding-inline:16px;
+    gap:12px;
+  }
+  .site-home {
+    gap:4px;
+    font-size:.82rem;
   }
   .brand {
     gap:9px;
@@ -1082,6 +1107,23 @@ h1,h2,h3,p {
 }
 
 @media(max-width:495px) {
+  .masthead-inner {
+    padding-inline:12px;
+    gap:8px;
+  }
+  .nav-btn {
+    min-width:40px;
+    min-height:42px;
+  }
+  .nav-btn span {
+    display:none;
+  }
+  .brand h1 {
+    font-size:clamp(1.06rem,5.3vw,1.42rem);
+  }
+  .brand-mark {
+    flex:none;
+  }
   .game-column {
     grid-template-columns:1fr;
   }
@@ -1169,6 +1211,12 @@ h1,h2,h3,p {
     padding:2px;
   }
   .table[data-mode=practice] .progress-panel,.table[data-mode=playing] .progress-panel {
+    display:none;
+  }
+}
+
+@media(max-width:365px) {
+  .brand-mark {
     display:none;
   }
 }

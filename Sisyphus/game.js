@@ -113,13 +113,17 @@
 
   function verse() {
     $('verse').hidden = screen === 'intro' || !history.length;
-    $('poem').replaceChildren(...lines().map(text => {
+    const poem = $('poem');
+    const chosen = lines();
+    // Keep earlier lines in place so only the new verse is announced.
+    let kept = 0;
+    while (kept < chosen.length && poem.children[kept]?.textContent === chosen[kept]) kept++;
+    if (kept < poem.children.length) poem.replaceChildren(...Array.from(poem.children).slice(0, kept));
+    for (const text of chosen.slice(kept)) {
       const line = document.createElement('p');
       line.textContent = text;
-      return line;
-    }));
-    $('read').hidden = history.length < 2 || screen !== 'play';
-    $('read').textContent = 'Read all ' + history.length + ' lines';
+      poem.append(line);
+    }
   }
 
   function draw(animate = false) {
@@ -376,7 +380,6 @@
   $('discard').addEventListener('close', () => {
     if ($('discard').returnValue === 'reset') reset(false);
   });
-  $('read').addEventListener('click', () => page(lines(), 'Your poem'));
   $('previous').addEventListener('click', () => page(old, 'Earlier draft'));
   $('carry').addEventListener('click', () => page(lines(), 'Carry one line forward', true));
   $('help').addEventListener('click', () => $('guide').showModal());
