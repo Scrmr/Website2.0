@@ -215,15 +215,11 @@ dd { margin: 0 }
     display: flex;
     flex-direction: column;
     max-height: calc(100svh - 46px);
-    gap: 12px;
+    gap: 0;
     padding-block: 4px 12px;
     width: min(92%, 480px);
   }
-  [data-screen="play"] .mountain {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
+  [data-screen="play"] .mountain { display: contents }
   [data-screen="play"] .picture {
     max-width: none;
     flex: 0 1 min(23svh, 48vw, 230px);
@@ -233,8 +229,8 @@ dd { margin: 0 }
   }
   [data-screen="play"] .picture img { object-fit: contain }
   [data-screen="play"] .writing, #readout, #verse { flex: none }
-  [data-screen="play"] .writing { margin: 0 }
-  #readout { max-width: none; margin-top: 0 }
+  [data-screen="play"] .writing { margin: 12px 0 0 }
+  #readout { width: 100%; max-width: none; margin-top: 0 }
   #readout strong { font-size: 1.25rem }
   [data-screen="play"] #verse { margin-top: 10px }
   #poem { font-size: clamp(1rem, 4.55vw, 1.22rem); line-height: 1.37 }
@@ -250,12 +246,27 @@ dd { margin: 0 }
   [data-screen="end"] .picture { max-width: min(100%, 34svh) }
 }
 @media (max-width: 850px) and (max-height: 715px) {
-  [data-screen="play"] main { gap: 8px; padding-block: 0 6px }
+  [data-screen="play"] main { padding-block: 0 6px }
+  [data-screen="play"] .writing { margin-top: 8px }
   [data-screen="play"] #verse { margin-top: 6px }
   #poem { font-size: 1rem; line-height: 1.3 }
   .phrase { padding: 6px 0 7px }
   .line { font-size: 1rem }
   #waiting { min-height: 170px }
+}
+@media (max-width: 619px) and (max-height: 610px) {
+  /* On the shortest screens, flank the etching with the two counters. */
+  [data-screen="play"] .mountain { display: grid; width: 100%; align-items: center; flex: none }
+  [data-screen="play"] .picture, #readout { grid-area: 1 / 1 }
+  [data-screen="play"] .picture { height: 72px; width: 48%; justify-self: center }
+  #readout .rule { display: none }
+  #readout > span:first-child { display: grid; column-gap: 3px; align-items: baseline }
+  #readout strong, #summit { grid-row: 2 }
+  #readout strong { display: block; padding: 0 }
+  #readout > span:last-child { text-align: right }
+  .goal { font-size: 1.05rem; margin-top: 2px }
+  #feedback { margin: 2px 0 5px }
+  .phrase { padding: 4px 0 }
 }
 @media (min-width: 620px) and (max-height: 520px) {
   [data-screen="play"] main, [data-screen="end"] main {
@@ -268,6 +279,7 @@ dd { margin: 0 }
     align-items: start;
   }
   [data-screen="play"] .mountain { display: block; align-self: start }
+  [data-screen="play"] .writing { margin: 0 }
   [data-screen="play"] .picture, [data-screen="end"] .picture {
     aspect-ratio: 600/320;
     max-width: 48svh;
@@ -291,6 +303,9 @@ dd { margin: 0 }
   .small { font-size: .78rem }
   .move span { font-size: .75rem }
   .running-title { font-size: .98rem }
+}
+@media (max-width: 350px) {
+  .running-title { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
